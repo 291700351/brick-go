@@ -1,0 +1,27 @@
+// Code scaffolded by goctl. Safe to edit.
+// goctl 1.9.2
+
+package svc
+
+import (
+	"testing"
+
+	"api/internal/config"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// 只有配了 DB.Dsn 才构造 ServiceContext：构造即连库，空配置会直接 panic。
+// CI 上没有库就自动跳过，别把测试写死成"必须有 MySQL"。
+func TestNewServiceContext(t *testing.T) {
+	c := config.Config{}
+	if c.DB.Dsn == "" {
+		t.Skip("未配置 DB.Dsn，跳过 ServiceContext 构造")
+	}
+
+	svcCtx := NewServiceContext(c)
+	require.NotNil(t, svcCtx)
+	assert.Equal(t, c, svcCtx.Config)
+	assert.NotNil(t, svcCtx.query)
+}

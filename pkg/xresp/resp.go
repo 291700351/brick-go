@@ -1,11 +1,12 @@
 package xresp
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
-	"github.com/291700351/brick/pkg/xctx"
-	"github.com/291700351/brick/pkg/xerr"
+	"github.com/icelee/brick_server/pkg/xctx"
+	"github.com/icelee/brick_server/pkg/xerr"
 )
 
 // HeaderRequestId 链路 Id 响应头，前端报错时带上便于查日志。
@@ -79,7 +80,8 @@ func ErrorHandler(err error) (int, any) {
 }
 
 // ErrorHandlerCtx 注册到 httpx.SetErrorHandlerCtx 时用，能带上 requestId。
-func ErrorHandlerCtx(r *http.Request, err error) (int, any) {
+// go-zero 的回调只给 context.Context（不是 *http.Request），requestId 从 ctx 里取。
+func ErrorHandlerCtx(ctx context.Context, err error) (int, any) {
 	e := xerr.Cause(err)
 	if e == nil {
 		e = xerr.ErrInternal
@@ -87,6 +89,6 @@ func ErrorHandlerCtx(r *http.Request, err error) (int, any) {
 	return e.HTTPStatus(), Resp{
 		Code:      e.Code,
 		Msg:       e.Msg,
-		RequestId: xctx.RequestId(r.Context()),
+		RequestId: xctx.RequestId(ctx),
 	}
 }

@@ -9,7 +9,7 @@ go get github.com/icelee/brick_server/pkg/xid@v0.1.0
 布局：`1 位符号 | 41 位毫秒 | 10 位节点 | 12 位序列`，epoch 固定 2024-01-01T00:00:00Z。
 出来是 18~19 位整数，单节点每毫秒 4096 个，够 69 年。
 
-它和 `xgorm` 完全解耦：`xgorm` 只管把 ID 写进表，发号、解析、转字符串都在这层。
+它和 `xdao` 完全解耦：`xdao` 只管把 ID 写进表，发号、解析、转字符串都在这层。
 
 ## 生成
 
@@ -74,7 +74,7 @@ id, err := xid.Parse(req.ID)
 
 // 数据库字段仍用 int64（gen 生成的 field.Int64 只认 int64）：
 type User struct {
-    xgorm.SnowflakeModel          // ID 是 int64 + json:"id,string"
+    xdao.SnowflakeModel          // ID 是 int64 + json:"id,string"
 }
 u.ID = xid.Next().Int64()         // 写入前赋值
 ```

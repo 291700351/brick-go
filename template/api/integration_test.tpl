@@ -1,11 +1,17 @@
 // Code scaffolded by goctl. Safe to edit.
 // goctl {{.version}}
+//
+// 集成测试：起真服务（真端口、真 svc、真 DB），断言框架层也被 xresp 归一化。
+// 未配置 DB.Dsn 时跳过：NewServiceContext 会连库。
 
 package main
 
 import (
+	"fmt"
+	"io"
+	"net"
 	"net/http"
-	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,102 +21,64 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/rest"
 )
 
-func TestMain(m *testing.M) {
-	// TODO: Add setup/teardown logic here if needed
-	m.Run()
-}
-
 func TestServerIntegration(t *testing.T) {
-	// Create test server
-	c := config.Config{
-		RestConf: rest.RestConf{
-			Host: "127.0.0.1",
-			Port: 0, // Use random available port
-		},
+	var c config.Config
+	conf.MustLoad("etc/{{.serviceName}}.yaml", &c)
+
+	// 脚手架里的 Dsn 是占位值，真连库会 panic，先跳过
+	if c.DB.Dsn == "" || strings.Contains(c.DB.Dsn, "CHANGE_ME") {
+		t.Skip("未配置真实 DB.Dsn，跳过集成测试：NewServiceContext 会连库")
 	}
 
+	// 先借一个空闲端口再还回去，避免和本地已起的服务撞车
+	c.Host = "127.0.0.1"
+	c.Port = freePort(t)
+
 	server := rest.MustNewServer(c.RestConf)
+	handler.RegisterHandlers(server, svc.NewServiceContext(c))
+	go server.Start()
 	defer server.Stop()
 
-	ctx := svc.NewServiceContext(c)
-	handler.RegisterHandlers(server, ctx)
+	base := fmt.Sprintf("http://%s:%d", c.Host, c.Port)
+	waitReady(t, base)
 
-	// Create serverless wrapper for testing
-	serverless, err := rest.NewServerless(server)
-	require.NoError(t, err)
+	t.Run("未知路由也返回统一响应体", func(t *testing.T) {
+		resp, err := http.Get(base + "/__not_exists__")
+		require.NoError(t, err)
+		defer resp.Body.Close()
 
-	tests := []struct {
-		name           string
-		method         string
-		path           string
-		body           string
-		expectedStatus int
-		setup          func()
-	}{
-		{
-			name:           "health check",
-			method:         http.MethodGet,
-			path:           "/health",
-			expectedStatus: http.StatusNotFound, // Adjust based on actual routes
-			setup:          func() {},
-		},
-		{{if .hasRoutes}}{{range .routes}}{
-			name:           "{{.Method}} {{.Path}}",
-			method:         "{{.Method}}",
-			path:           "{{.Path}}",
-			expectedStatus: http.StatusOK, // TODO: Adjust expected status
-			setup:          func() {
-				// TODO: Add setup logic for this endpoint
-			},
-		},
-		{{end}}{{end}}{
-			name:           "not found route",
-			method:         http.MethodGet,
-			path:           "/nonexistent",
-			expectedStatus: http.StatusNotFound,
-			setup:          func() {},
-		},
-	}
+		require.Equal(t, http.StatusNotFound, resp.StatusCode)
+		assert.Equal(t, "application/json; charset=utf-8", resp.Header.Get("Content-Type"))
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.setup()
-
-			req, err := http.NewRequest(tt.method, tt.path, nil)
-			require.NoError(t, err)
-
-			rr := httptest.NewRecorder()
-			serverless.Serve(rr, req)
-
-			assert.Equal(t, tt.expectedStatus, rr.Code)
-
-			// TODO: Add response body assertions
-			t.Logf("Response: %s", rr.Body.String())
-		})
-	}
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		assert.Contains(t, string(body), `"code":30001`)
+		assert.Contains(t, string(body), `"msg"`)
+	})
 }
 
-func TestServerLifecycle(t *testing.T) {
-	c := config.Config{
-		RestConf: rest.RestConf{
-			Host: "127.0.0.1",
-			Port: 0,
-		},
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	port := l.Addr().(*net.TCPAddr).Port
+	require.NoError(t, l.Close())
+	return port
+}
+
+func waitReady(t *testing.T, base string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if resp, err := http.Get(base + "/__not_exists__"); err == nil {
+			resp.Body.Close()
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-
-	server := rest.MustNewServer(c.RestConf)
-
-	// Test server can start and stop without errors
-	ctx := svc.NewServiceContext(c)
-	handler.RegisterHandlers(server, ctx)
-
-	// In a real integration test, you might start the server in a goroutine
-	// and test actual HTTP requests, but for scaffolding we keep it simple
-	server.Stop()
-
-	// TODO: Add more lifecycle tests as needed
-	assert.True(t, true, "Server lifecycle test passed")
+	t.Fatalf("server not ready: %s", base)
 }

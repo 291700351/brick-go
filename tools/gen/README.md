@@ -11,7 +11,7 @@ go run ./tools/gen -dir ./apps/user/api
 
 ## 一个服务怎么加表
 
-1. 在 `apps/<svc>/api/internal/model/` 里加 struct（内嵌 `xgorm.SnowflakeModel` 或自己写 `int64` 主键）；
+1. 在 `apps/<svc>/api/internal/model/` 里加 struct（内嵌 `xdao.SnowflakeModel` 或自己写 `int64` 主键）；
 2. 回仓库根跑 `make gen`；
 3. 生成的 `internal/dao`、`internal/repo`、`internal/svc` 里就多了这张表的 accessor / Repo / `XxxRepo(ctx)`。
 

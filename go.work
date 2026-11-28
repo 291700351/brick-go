@@ -3,8 +3,8 @@ go 1.27.3
 use (
 	./apps/user/api
 	./pkg/xctx
-	./pkg/xerr
 	./pkg/xdao
+	./pkg/xerr
 	./pkg/xhttp
 	./pkg/xid
 	./pkg/xjwt

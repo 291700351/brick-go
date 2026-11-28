@@ -1,4 +1,4 @@
-package xgorm
+package xdao
 
 import (
 	"time"
@@ -9,11 +9,11 @@ import (
 // Base 是 ChainDao 的泛型约束：模型必须匿名内嵌下面四个基座之一。
 //
 // 两个方法都定义在基座上，指针方法集会把它提升上来，所以 *model.User 直接满足
-// ChainDao[M Base, D ...] 的约束。XgormBase 只是标记，挡住"自己写了个 ID 字段"
+// ChainDao[M Base, D ...] 的约束。XdaoBase 只是标记，挡住"自己写了个 ID 字段"
 // 的结构体——它没有这个方法，编译期就过不去。
 type Base interface {
 	GetId() int64
-	XgormBase()
+	XdaoBase()
 }
 
 // Model 自增主键 + 时间戳 + 软删除（默认基座）。
@@ -27,7 +27,7 @@ type Model struct {
 }
 
 func (m Model) GetId() int64 { return m.Id }
-func (Model) XgormBase()     {}
+func (Model) XdaoBase()     {}
 
 // SnowflakeModel 雪花主键 + 时间戳 + 软删除。
 //
@@ -43,7 +43,7 @@ type SnowflakeModel struct {
 }
 
 func (m SnowflakeModel) GetId() int64 { return m.Id }
-func (SnowflakeModel) XgormBase()     {}
+func (SnowflakeModel) XdaoBase()     {}
 
 // SnowflakeId / AssignSnowflakeID 是给 Create 回调识别用的标记方法。
 // 必须用指针接收者：只有 *User 的方法集里才有它们（接口断言看得见提升方法，

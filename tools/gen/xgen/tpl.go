@@ -22,9 +22,9 @@ func NewSession(ctx context.Context, q *query.Query) *Session {
 func (s *Session) Query() *query.Query { return s.q }
 {{range .Models}}
 // {{.Type}} 返回表仓储，主键字段为 {{.PK}}。
-func (s *Session) {{.Type}}() *xgorm.ChainDao[{{.Qual}}.{{.Type}}, query.I{{.Type}}Do] {
+func (s *Session) {{.Type}}() *xdao.ChainDao[{{.Qual}}.{{.Type}}, query.I{{.Type}}Do] {
 	do := s.q.{{.Type}}.WithContext(s.ctx)
-	return xgorm.WrapDao(do, s.q.{{.Type}}.{{.PK}})
+	return xdao.WrapDao(do, s.q.{{.Type}}.{{.PK}})
 }
 
 func (s *Session) {{.Type}}FindById(id int64) (*{{.Qual}}.{{.Type}}, error) {

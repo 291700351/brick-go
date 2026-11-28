@@ -10,7 +10,7 @@ type Config struct {
 	{{.auth}}
 	{{.jwtTrans}}
 
-	// DB 直接映射 xgorm.Config，字段名保持一一对应，减少一层转换。
+	// DB 直接映射 xdao.Config，字段名保持一一对应，减少一层转换。
 	DB struct {
 		Dsn             string
 		MaxOpenConns    int    `json:",default=100"`

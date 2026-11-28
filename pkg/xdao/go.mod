@@ -1,4 +1,4 @@
-module github.com/icelee/brick_server/pkg/xgorm
+module github.com/icelee/brick_server/pkg/xdao
 
 go 1.26.0
 

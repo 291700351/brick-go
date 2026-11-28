@@ -1,3 +1,3 @@
-module github.com/291700351/brick/pkg/xctx
+module github.com/icelee/brick_server/pkg/xctx
 
 go 1.27.3

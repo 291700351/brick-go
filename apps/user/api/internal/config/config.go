@@ -7,8 +7,7 @@ import "github.com/zeromicro/go-zero/rest"
 
 type Config struct {
 	rest.RestConf
-
-	JwtAuth2 struct {
+	JwtAuth struct {
 		AccessSecret string
 		AccessExpire int64
 	}

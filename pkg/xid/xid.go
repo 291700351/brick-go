@@ -7,7 +7,7 @@
 // 41 位毫秒 ≈ 69 年，12 位序列 = 单节点每毫秒 4096 个。
 // epoch 固定 2024-01-01T00:00:00Z，改了 epoch 就等于换一套 ID 空间，老 ID 解析结果会变。
 //
-// 它不依赖 xgorm：xgorm 只负责把 ID 写进表（SnowflakeModel 的 autoIncrement:false），
+// 它不依赖 xdao：xdao 只负责把 ID 写进表（SnowflakeModel 的 autoIncrement:false），
 // 生成、解析、给前端转字符串都在这层做。
 package xid
 
