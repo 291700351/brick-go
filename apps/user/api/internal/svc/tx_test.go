@@ -23,7 +23,7 @@ func dryDB(t *testing.T) *gorm.DB {
 }
 
 // 已带事务的 ctx 上再调 Transaction 必须直接复用，不会开新事务。
-// 这里故意把 s.db 留成 nil：一旦走到 xgorm.Tx 分支就会 nil 解引用 panic。
+// 这里故意把 s.db 留成 nil：一旦走到 xdao.Tx 分支就会 nil 解引用 panic。
 func TestTransactionReusesOuterTx(t *testing.T) {
 	s := &ServiceContext{} // db == nil
 	ctx := withTx(context.Background(), dryDB(t))

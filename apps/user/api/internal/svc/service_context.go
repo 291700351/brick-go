@@ -15,7 +15,7 @@ import (
 	"api/internal/dao"
 	"api/internal/query"
 
-	"github.com/icelee/brick_server/pkg/xgorm"
+	"github.com/icelee/brick_server/pkg/xdao"
 	"gorm.io/gorm"
 )
 

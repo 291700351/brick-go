@@ -22,13 +22,13 @@ import (
 )
 
 // ErrMissingCondition 写操作没有条件时返回，防止 UPDATE/DELETE 打全表。
-// 用 errors.Is(err, xgorm.ErrMissingCondition) 判断。
+// 用 errors.Is(err, xdao.ErrMissingCondition) 判断。
 var ErrMissingCondition = errors.New("xgorm: 该操作必须带查询条件，已拒绝执行")
 
 // 操作日志开关，默认关（生产按需打开，一条 SQL 一行日志）。
 var opLogEnabled atomic.Bool
 
-// SetOpLog 打开/关闭 op 级日志；xgorm.New 会按 Config.OpLog 设置。
+// SetOpLog 打开/关闭 op 级日志；xdao.New 会按 Config.OpLog 设置。
 func SetOpLog(enabled bool) { opLogEnabled.Store(enabled) }
 
 // ChainDao 基于 gorm/gen 的通用仓储。
@@ -528,7 +528,7 @@ func isZeroEntity[T any](m *T) bool {
 }
 
 // TranslateGormErr 把驱动/gorm 错误翻成业务错误；ErrDuplicatedKey 依赖
-// gorm.Config{TranslateError: true}，xgorm.New 已开。
+// gorm.Config{TranslateError: true}，xdao.New 已开。
 func TranslateGormErr(err error) error {
 	if err == nil {
 		return nil

@@ -284,7 +284,7 @@ func findPK(t reflect.Type) (pkField, bool) {
 	return pkField{}, false
 }
 
-// isPKType xgorm.WrapDao 只收 field.Int64，所以主键必须是 int64。
+// isPKType xdao.WrapDao 只收 field.Int64，所以主键必须是 int64。
 func isPKType(t reflect.Type) bool {
 	return t.Kind() == reflect.Int64
 }

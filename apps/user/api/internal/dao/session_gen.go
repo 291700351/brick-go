@@ -9,7 +9,7 @@ import (
 
 	"api/internal/query"
 
-	"github.com/icelee/brick_server/pkg/xgorm"
+	"github.com/icelee/brick_server/pkg/xdao"
 )
 
 // Session 一次请求一个，绑定该请求的 ctx：有事务走事务，否则走连接池。
