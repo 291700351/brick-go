@@ -17,54 +17,34 @@ import (
 
 {{if .HasDoc}}{{.Doc}}{{end}}
 func Test{{.HandlerName}}(t *testing.T) {
-	// new service context
 	c := config.Config{}
-	svcCtx := svc.NewServiceContext(c)
-    // init mock service context here
+	// handler 只把 svcCtx 透传给 logic，这里不连库：直接给个带 Config 的空壳
+	svcCtx := &svc.ServiceContext{Config: c}
 
 	tests := []struct {
 		name       string
 		reqBody    interface{}
 		wantStatus int
-		wantResp   string
-		setupMocks func()
+		wantCode   string // 断言响应体里的业务码，格式统一由 xresp 保证
 	}{
-		{
-			name:    "invalid request body",
-			reqBody: "invalid",
+		{{if .HasRequest}}{
+			name:       "invalid request body",
+			reqBody:    "invalid",
 			wantStatus: http.StatusBadRequest,
-			wantResp:   "unsupported type", // Adjust based on actual error response
-			setupMocks: func() {
-				// No setup needed for this test case
-			},
+			wantCode:   `"code":10001`,
 		},
-		{
-			name: "handler error",
+		{{end}}		{
+			name: "success",
 			{{if .HasRequest}}reqBody: types.{{.RequestType}}{
-				//TODO: add fields here
-			},
-			{{end}}wantStatus: http.StatusBadRequest,
-			wantResp:  "error", // Adjust based on actual error response
-			setupMocks: func() {
-				// Mock login logic to return an error
-			},
-		},
-		{
-			name: "handler successful",
-			{{if .HasRequest}}reqBody: types.{{.RequestType}}{
-				//TODO: add fields here
+				// TODO: 填上必填字段
 			},
 			{{end}}wantStatus: http.StatusOK,
-			wantResp:   `{"code":0,"msg":"success","data":{}}`, // Adjust based on actual success response
-			setupMocks: func() {
-				// Mock login logic to return success
-			},
+			wantCode:   `"code":0`,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.setupMocks()
 			var reqBody []byte
 			{{if .HasRequest}}var err error
 			reqBody, err = json.Marshal(tt.reqBody)
@@ -74,11 +54,10 @@ func Test{{.HandlerName}}(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 
 			rr := httptest.NewRecorder()
-			handler := {{.HandlerName}}(svcCtx)
-			handler.ServeHTTP(rr, req)
+			{{.HandlerName}}(svcCtx).ServeHTTP(rr, req)
 			t.Log(rr.Body.String())
 			assert.Equal(t, tt.wantStatus, rr.Code)
-			assert.Contains(t, rr.Body.String(), tt.wantResp)
+			assert.Contains(t, rr.Body.String(), tt.wantCode)
 		})
 	}
 }

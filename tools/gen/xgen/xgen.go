@@ -39,7 +39,7 @@ func Run(models []any) error {
 		ModelPkgPath: "./internal/model",
 		// DefaultQuery：给 query.Q 单例
 		// QueryInterface：导出 IUserDo
-		// Generic：生成 IGenericsDo 版本，xgorm 的约束靠它
+		// Generic：生成 IGenericsDo 版本，xdao 的约束靠它
 		Mode: gen.WithDefaultQuery | gen.WithQueryInterface | gen.WithGeneric,
 	})
 	g.ApplyBasic(models...)
@@ -62,7 +62,7 @@ func Run(models []any) error {
 
 	if err := genFile(daoTpl, fileData{
 		Models:      metas,
-		ImportBlock: importBlock(metas, mod+"/internal/query", "github.com/icelee/brick_server/pkg/xgorm"),
+		ImportBlock: importBlock(metas, mod+"/internal/query", "github.com/icelee/brick_server/pkg/xdao"),
 	}, filepath.Join("internal", "dao", "session_gen.go")); err != nil {
 		return err
 	}

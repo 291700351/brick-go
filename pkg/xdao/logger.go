@@ -1,4 +1,4 @@
-package xgorm
+package xdao
 
 import (
 	"context"

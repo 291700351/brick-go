@@ -19,11 +19,11 @@ func (*User) TableName() string {
 
 // User 用户表模型。
 //
-// 内嵌 xgorm.BaseModel 后自动满足 xgorm.Repo 的泛型约束，
+// 内嵌 xdao.BaseModel 后自动满足 xdao.Repo 的泛型约束，
 // 主键、时间戳、软删除都由基座提供。
 // 查询代码由仓库根 tools/gen 生成到 internal/query，仓储见 internal/repo。
 type User struct {
-	xgorm.SnowflakeModel
+	xdao.SnowflakeModel
 
 	Phone    string `gorm:"size:32;uniqueIndex:uk_users_phone;not null;comment:手机号" json:"phone"`
 	Name     string `gorm:"size:64;not null;comment:昵称" json:"name"`

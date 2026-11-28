@@ -1,4 +1,4 @@
-package xgorm
+package xdao
 
 // 分页相关的常量与入参。
 //

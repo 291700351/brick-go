@@ -9,3 +9,7 @@ DB:
   ConnMaxLifetime: 3600
   LogLevel: info
   SlowThresholdMs: 200
+
+JwtAuth:
+  AccessSecret: "CHANGE_ME_dev_only_secret"
+  AccessExpire: 604800

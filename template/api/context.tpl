@@ -15,7 +15,7 @@ import (
 	"{{.projectPkg}}/internal/dao"
 	"{{.projectPkg}}/internal/query"
 
-	"github.com/icelee/brick_server/pkg/xgorm"
+	"github.com/icelee/brick_server/pkg/xdao"
 	"gorm.io/gorm"
 )
 
@@ -30,7 +30,7 @@ type ServiceContext struct {
 }
 
 func NewServiceContext(c {{.config}}) *ServiceContext {
-	db := xgorm.MustNew(xgorm.Config{
+	db := xdao.MustNew(xdao.Config{
 		Dsn:             c.DB.Dsn,
 		MaxOpenConns:    c.DB.MaxOpenConns,
 		MaxIdleConns:    c.DB.MaxIdleConns,
@@ -70,7 +70,7 @@ func (s *ServiceContext) Transaction(ctx context.Context, fn func(ctx context.Co
 	if _, ok := txFrom(ctx); ok {
 		return fn(ctx)
 	}
-	return xgorm.Tx(ctx, s.db, func(tx *gorm.DB) error {
+	return xdao.Tx(ctx, s.db, func(tx *gorm.DB) error {
 		return fn(withTx(ctx, tx))
 	})
 }

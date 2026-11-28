@@ -1,9 +1,9 @@
-# xgorm
+# xdao
 
 GORM 接入层：连接池、SQL 日志、四套 BaseModel、基于 `gorm.io/gen` 的类型安全仓储、全表写守卫、分页、轻量 op 日志。
 
 ```bash
-go get github.com/icelee/brick_server/pkg/xgorm@v0.3.0
+go get github.com/icelee/brick_server/pkg/xdao@v0.3.0
 go get gorm.io/gen@v0.3.29
 ```
 
@@ -14,7 +14,7 @@ go get gorm.io/gen@v0.3.29
 ## 连接
 
 ```go
-db := xgorm.MustNew(xgorm.Config{
+db := xdao.MustNew(xdao.Config{
     Dsn:             "root:pass@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=True&loc=Local",
     MaxOpenConns:    50,
     MaxIdleConns:    10,
@@ -33,7 +33,7 @@ db := xgorm.MustNew(xgorm.Config{
 
 ## 模型
 
-四套基座，都满足 Repo 的泛型约束 `xgorm.Base`（`GetID() int64` + 标记方法 `XgormBase()`）：
+四套基座，都满足 Repo 的泛型约束 `xdao.Base`（`GetID() int64` + 标记方法 `XdaoBase()`）：
 
 | 基座 | 主键 | 软删 |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ db := xgorm.MustNew(xgorm.Config{
 
 ```go
 type Order struct {
-    xgorm.BaseModel          // ID / CreatedAt / UpdatedAt / DeletedAt
+    xdao.BaseModel          // ID / CreatedAt / UpdatedAt / DeletedAt
     No     string `gorm:"size:64;uniqueIndex"`
     Status int8   `gorm:"default:1"`
 }
@@ -79,8 +79,8 @@ type OrderRepo struct{ q *query.Query }
 
 func NewOrderRepo(db *gorm.DB) *OrderRepo { return &OrderRepo{q: query.Use(db)} }
 
-func (r *OrderRepo) repo(ctx context.Context) *xgorm.Repo[model.Order, query.IOrderDo] {
-    return xgorm.NewRepo(r.q.Order.WithContext(ctx), r.q.Order.ID)
+func (r *OrderRepo) repo(ctx context.Context) *xdao.Repo[model.Order, query.IOrderDo] {
+    return xdao.NewRepo(r.q.Order.WithContext(ctx), r.q.Order.ID)
 }
 ```
 
@@ -109,8 +109,8 @@ func (r *OrderRepo) List(ctx context.Context, page, size *int) (xresp.Page[*mode
 
 ```go
 _, err := r.repo(ctx).Updates(map[string]any{"status": 2})
-// err: xerr.ErrInternal 包裹 xgorm.ErrMissingCondition
-errors.Is(err, xgorm.ErrMissingCondition) // true
+// err: xerr.ErrInternal 包裹 xdao.ErrMissingCondition
+errors.Is(err, xdao.ErrMissingCondition) // true
 ```
 
 - `Where` / `Not` / `Or` / `Having` 各 +1 条件计数，`Scopes` 保守 +1；`Unscoped`、`Limit`、`Order` 这些不算条件（它们不构成过滤）。
@@ -120,7 +120,7 @@ errors.Is(err, xgorm.ErrMissingCondition) // true
 ## 分页
 
 ```go
-list, err := xgorm.NewRepo(...).Where(...).Page(req.Page, req.Size)  // xresp.Page[*model.Order]
+list, err := xdao.NewRepo(...).Where(...).Page(req.Page, req.Size)  // xresp.Page[*model.Order]
 ```
 
 `PageQuery{Page, Size *int}` 可直接嵌进 `types.XxxReq`，`Args()` 转给 `Page`：
@@ -134,7 +134,7 @@ page, err := r.List(ctx, q.Args())
 ## 错误
 
 ```go
-err = xgorm.TranslateGormErr(err)  // ErrRecordNotFound / ErrDuplicatedKey / ErrForeignKeyViolated / ErrInvalidData
+err = xdao.TranslateGormErr(err)  // ErrRecordNotFound / ErrDuplicatedKey / ErrForeignKeyViolated / ErrInvalidData
 ```
 
 仓储层内部已经把 gen 返回的 gorm 错误翻成 `xerr`；`First`/`Take`/`Last` 查不到返回 `nil, nil`，翻不翻成 `xerr.ErrRecordNotFound` 交给业务层决定（example 里翻了，让 logic 只判一种错误）。
@@ -144,20 +144,20 @@ err = xgorm.TranslateGormErr(err)  // ErrRecordNotFound / ErrDuplicatedKey / Err
 `Config.OpLog` 打开后，每个读写操作输出一行：
 
 ```
-[xgorm] op=updates table=orders rows=1 cost=1.2ms
-[xgorm] op=find_by_id table=orders rows=0 cost=340µs
+[xdao] op=updates table=orders rows=1 cost=1.2ms
+[xdao] op=find_by_id table=orders rows=0 cost=340µs
 ```
 
 `op` 是操作名（`find_by_id` / `page` / `updates_by_id` / `delete` / `count` …），`rows` 是影响行数，失败时追加 `err=`。
-默认关闭，`xgorm.SetOpLog(true)` 可在运行时切换。走 `logx` 包级函数，和 go-zero 同一个出口。
+默认关闭，`xdao.SetOpLog(true)` 可在运行时切换。走 `logx` 包级函数，和 go-zero 同一个出口。
 
 ## 事务
 
 ```go
-err := xgorm.Tx(ctx, db, func(tx *gorm.DB) error {
+err := xdao.Tx(ctx, db, func(tx *gorm.DB) error {
     q := query.Use(tx)                     // 事务内重新取 query
     if err := q.Order.WithContext(ctx).Create(&o); err != nil { return err }
-    return xgorm.NewRepo(q.Stock.WithContext(ctx), q.Stock.ID).
+    return xdao.NewRepo(q.Stock.WithContext(ctx), q.Stock.ID).
         UpdatesByID(pid, map[string]any{"count": gorm.Expr("count - 1")})
 })
 ```

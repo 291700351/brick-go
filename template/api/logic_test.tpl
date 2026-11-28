@@ -14,8 +14,11 @@ import (
 
 func Test{{.logic}}_{{.function}}(t *testing.T) {
     c := config.Config{}
-    mockSvcCtx := svc.NewServiceContext(c)
+    // logic 单测不该连库：给个只带 Config 的空壳，需要依赖时自己在 setupMocks 里塞
+    mockSvcCtx := &svc.ServiceContext{Config: c}
     // init mock service context here
+    // TODO: 补完下面的 mock 与断言后删掉这行 Skip；stub logic 直接返回 (nil, nil)，不 Skip 必红。
+    t.Skip("scaffold: 先补 mock 再跑")
 
     tests := []struct {
         name       string

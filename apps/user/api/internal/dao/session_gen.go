@@ -26,9 +26,9 @@ func NewSession(ctx context.Context, q *query.Query) *Session {
 func (s *Session) Query() *query.Query { return s.q }
 
 // User 返回表仓储，主键字段为 Id。
-func (s *Session) User() *xgorm.ChainDao[model.User, query.IUserDo] {
+func (s *Session) User() *xdao.ChainDao[model.User, query.IUserDo] {
 	do := s.q.User.WithContext(s.ctx)
-	return xgorm.WrapDao(do, s.q.User.Id)
+	return xdao.WrapDao(do, s.q.User.Id)
 }
 
 func (s *Session) UserFindById(id int64) (*model.User, error) {

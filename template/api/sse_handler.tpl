@@ -10,7 +10,8 @@ import (
 
     "github.com/zeromicro/go-zero/core/logc"
     "github.com/zeromicro/go-zero/core/threading"
-	{{if .HasRequest}}"github.com/zeromicro/go-zero/rest/httpx"{{end}}
+	{{if .HasRequest}}"github.com/zeromicro/go-zero/rest/httpx"
+	"github.com/icelee/brick_server/pkg/xresp"{{end}}
 	{{.ImportPackages}}
 )
 
@@ -19,7 +20,8 @@ func {{.HandlerName}}(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		{{if .HasRequest}}var req types.{{.RequestType}}
 		if err := httpx.Parse(r, &req); err != nil {
-			httpx.ErrorCtx(r.Context(), w, err)
+			// 流还没开始，仍然是普通 JSON 错误响应
+			xresp.Fail(w, r, err)
 			return
 		}
 

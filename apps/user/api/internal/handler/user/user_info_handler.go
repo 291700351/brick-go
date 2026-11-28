@@ -1,5 +1,8 @@
 // Code scaffolded by goctl. Safe to edit.
 // goctl 1.9.2
+//
+// 本模板已接入 xresp：成功/失败都走统一响应体 {code,msg,data,requestId}，
+// 逻辑层只管返回 (resp, err)，不再自己拼 JSON、也不再区分 http 状态码。
 
 package user
 
@@ -8,7 +11,8 @@ import (
 
 	"api/internal/logic/user"
 	"api/internal/svc"
-	"github.com/zeromicro/go-zero/rest/httpx"
+
+	"github.com/icelee/brick_server/pkg/xresp"
 )
 
 func UserInfoHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
@@ -16,9 +20,10 @@ func UserInfoHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 		l := user.NewUserInfoLogic(r.Context(), svcCtx)
 		resp, err := l.UserInfo()
 		if err != nil {
-			httpx.ErrorCtx(r.Context(), w, err)
-		} else {
-			httpx.OkJsonCtx(r.Context(), w, resp)
+			// 业务码与 http 状态由 *xerr.Error 决定，未包装的错误按 500 处理
+			xresp.Fail(w, r, err)
+			return
 		}
+		xresp.Ok(w, r, resp)
 	}
 }

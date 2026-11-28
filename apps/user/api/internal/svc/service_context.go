@@ -29,7 +29,7 @@ type ServiceContext struct {
 }
 
 func NewServiceContext(c config.Config) *ServiceContext {
-	db := xgorm.MustNew(xgorm.Config{
+	db := xdao.MustNew(xdao.Config{
 		Dsn:             c.DB.Dsn,
 		MaxOpenConns:    c.DB.MaxOpenConns,
 		MaxIdleConns:    c.DB.MaxIdleConns,
@@ -59,7 +59,6 @@ func (s *ServiceContext) resolveQuery(ctx context.Context) *query.Query {
 
 // DAO 单次请求的数据访问入口（dao.Session，由 tools/gen 生成），给 repo 层用；
 // logic 不该直接拿，避免业务代码越过 repo 直接查表。
-// logic 不应直接拿它，避免业务代码越过 repo 直接查表。
 func (s *ServiceContext) DAO(ctx context.Context) *dao.Session {
 	return dao.NewSession(ctx, s.resolveQuery(ctx))
 }
@@ -70,7 +69,7 @@ func (s *ServiceContext) Transaction(ctx context.Context, fn func(ctx context.Co
 	if _, ok := txFrom(ctx); ok {
 		return fn(ctx)
 	}
-	return xgorm.Tx(ctx, s.db, func(tx *gorm.DB) error {
+	return xdao.Tx(ctx, s.db, func(tx *gorm.DB) error {
 		return fn(withTx(ctx, tx))
 	})
 }

@@ -1,4 +1,4 @@
-package xgorm
+package xdao
 
 import (
 	"context"
@@ -23,7 +23,7 @@ import (
 
 // ErrMissingCondition 写操作没有条件时返回，防止 UPDATE/DELETE 打全表。
 // 用 errors.Is(err, xdao.ErrMissingCondition) 判断。
-var ErrMissingCondition = errors.New("xgorm: 该操作必须带查询条件，已拒绝执行")
+var ErrMissingCondition = errors.New("xdao: 该操作必须带查询条件，已拒绝执行")
 
 // 操作日志开关，默认关（生产按需打开，一条 SQL 一行日志）。
 var opLogEnabled atomic.Bool
@@ -33,12 +33,12 @@ func SetOpLog(enabled bool) { opLogEnabled.Store(enabled) }
 
 // ChainDao 基于 gorm/gen 的通用仓储。
 //
-//	T：模型值类型，如 model.User（必须内嵌 xgorm.BaseModel / SnowflakeModel 系列）
+//	T：模型值类型，如 model.User（必须内嵌 xdao.BaseModel / SnowflakeModel 系列）
 //	D：gen 生成的 Do 接口，如 query.IUserDo
 //
 // 调用方只写：
 //
-//	r := xgorm.NewRepo(q.User.WithContext(ctx), q.User.ID)
+//	r := xdao.NewRepo(q.User.WithContext(ctx), q.User.ID)
 //
 // 为什么必须从 WithContext 取 Do：*user 上的 As(alias) *user 与 IUserDo 要求的
 // As(alias) gen.Dao 签名冲突，*user 不满足自己的接口；WithContext 返回的正好是接口值。
@@ -484,10 +484,10 @@ func (r *ChainDao[T, D]) trace(op string, start time.Time, rows int64, err error
 	}
 	cost := time.Since(start)
 	if err != nil {
-		logx.Errorf("[xgorm] op=%s table=%s rows=%d cost=%s err=%v", op, r.table, rows, cost, err)
+		logx.Errorf("[xdao] op=%s table=%s rows=%d cost=%s err=%v", op, r.table, rows, cost, err)
 		return
 	}
-	logx.Infof("[xgorm] op=%s table=%s rows=%d cost=%s", op, r.table, rows, cost)
+	logx.Infof("[xdao] op=%s table=%s rows=%d cost=%s", op, r.table, rows, cost)
 }
 
 func rowsOf[T any](m *T) int64 {
@@ -549,9 +549,9 @@ func TranslateGormErr(err error) error {
 
 // Tx 事务模板。fn 里必须 query.Use(tx) 重新取 q 再 NewRepo：
 //
-//	err := xgorm.Tx(ctx, svc.DB, func(tx *gorm.DB) error {
+//	err := xdao.Tx(ctx, svc.DB, func(tx *gorm.DB) error {
 //		q := query.Use(tx)
-//		return xgorm.NewRepo(q.Order.WithContext(ctx), q.Order.ID).Create(&order)
+//		return xdao.NewRepo(q.Order.WithContext(ctx), q.Order.ID).Create(&order)
 //	})
 func Tx(ctx context.Context, db *gorm.DB, fn func(tx *gorm.DB) error) error {
 	return db.WithContext(ctx).Transaction(fn)
