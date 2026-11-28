@@ -22,9 +22,13 @@ profile.cov
 # Dependency directories (remove the comment below to include it)
 # vendor/
 
-# Go workspace file
-go.work
-go.work.sum
+# Go workspace 文件必须提交：本仓库靠 go.work 串起 apps/pkg/tools 多模块与 replace，
+# 一旦被忽略，别人 clone 下来直接构建不了。go.work.sum 同理（锁工作区级校验和）。
+# go.work
+# go.work.sum
+
+# tools/gen 的临时 main 目录（生成时创建，跑完自动删除）
+_gentmp/
 
 # env file
 .env
