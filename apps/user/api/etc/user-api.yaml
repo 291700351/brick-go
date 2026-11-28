@@ -1,0 +1,11 @@
+Name: user-api
+Host: 0.0.0.0
+Port: 8888
+
+DB:
+  Dsn: "root:CHANGE_ME@tcp(127.0.0.1:3306)/brick?charset=utf8mb4&parseTime=True&loc=Local"
+  MaxOpenConns: 100
+  MaxIdleConns: 20
+  ConnMaxLifetime: 3600
+  LogLevel: info
+  SlowThresholdMs: 200

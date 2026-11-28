@@ -1,0 +1,14 @@
+go 1.27.3
+
+use (
+	./apps/user/api
+	./pkg/xctx
+	./pkg/xerr
+	./pkg/xgorm
+	./pkg/xhttp
+	./pkg/xid
+	./pkg/xjwt
+	./pkg/xresp
+	./pkg/xvalidator
+	./tools/gen
+)
