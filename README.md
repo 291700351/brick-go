@@ -111,6 +111,40 @@ brick gen -root .                # 服务不在 apps/ 下
 服务 `go.mod` 里没有 `pkg/xgen` 时，`brick gen` 会自动 `go get .../pkg/xgen@latest`，
 所以新项目不需要复制生成器，也不需要 `cmd/gen/main.go`。
 
+### brick rpc：协议契约 + rpc 服务
+
+原型是 `service` 那套 goctl 流程，但 pb 不塞进 rpc 服务模块，而是单独一个契约模块：
+
+```
+apps/user/
+├── contract/   module usercontract   user.proto / pb / client.go   ← api 只依赖这个
+└── rpc/        module userrpc        etc/ internal/ user.go        ← 实现，api 不感知
+```
+
+```bash
+brick rpc user                              # 生成示例 proto + 跑 goctl + 搬 pb + 接线
+brick rpc user --proto ../user.proto        # 已有 proto
+brick rpc user --force                      # 重跑（proto 改了以后）
+brick rpc user --no-tidy                    # 不联网，自己 tidy
+```
+
+一条命令做了这些事：建两个 module（名字 `<域>contract` / `<域>rpc`）并登记进 `go.work`；写 proto；
+**在 rpc 模块根目录**跑 `goctl rpc protoc`（pb 生成到 `rpc/pb`）；把 `pb` 搬到 contract；
+把 rpc 里的 import 从 `<域>rpc/pb` 改成 `<域>contract/pb`；删掉 goctl 顺手生成的 client 桩目录；
+在 contract 里写 `client.go`；给 rpc 的 go.mod 补 `require + replace`；最后两个模块各跑一次 `GOWORK=off go mod tidy`。
+
+为什么非要在 rpc 模块根跑 goctl：它推 pb 的 import 用的是「zrpc 模块名 + GoOutput 相对路径」，
+从仓根或 contract 目录跑都会把 cwd 拼进去（实测生成 `<域>rpc/tmp/.../apps/<域>/contract/pb` 这类编不过的路径）。
+
+contract 的 `client.go` 是 api 侧唯一入口：
+
+```go
+c := usercontract.NewUserClient(svcCtx.UserRpc)   // svcCtx.UserRpc 是 zrpc.Client
+```
+
+需要的工具：`goctl` v1.9.2、`protoc`、`protoc-gen-go`、`protoc-gen-go-grpc`。
+rpc 的 `internal/logic` 不会被重跑覆盖，dirty 的 proto 改动只影响 pb 与 server/main 骨架。
+
 ### 改了骨架或模板要重新打包
 
 CLI 内嵌的是编译期生成的 `cmd/brick/scaffold.tar.gz`，由 `cmd/brick/skeleton/` 与仓库根的

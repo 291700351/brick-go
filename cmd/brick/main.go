@@ -27,6 +27,8 @@ func main() {
 		err = runNew(os.Args[2:])
 	case "gen":
 		err = runGen(os.Args[2:])
+	case "rpc":
+		err = runRPC(os.Args[2:])
 	case "version", "-v", "--version":
 		fmt.Printf("brick %s (builtin skeleton)\n", version)
 	case "help", "-h", "--help":
@@ -48,10 +50,16 @@ func usage() {
 用法:
   brick new <目标目录> <module 前缀> [选项]   建新项目（只带模板与脚本，基础库走 go.mod）
   brick gen [选项] [模块目录...]              扫描各服务 internal/model，生成 query/dao/repo/svc
+  brick rpc <领域> [选项]                     建 apps/<领域>/contract + rpc，并跑 goctl 生成 pb
 
 new 选项:
   -g, --git            顺手 git init + 首次提交
   -f, --force          目标目录非空也照样写入（会覆盖同名文件）
+
+rpc 选项:
+  --proto <文件>       用已有 proto（默认生成示例）
+  --no-tidy            不跑 go mod tidy
+  --force              目标目录已存在也继续
 
 gen 选项:
   -root <目录>         扫描服务的根目录（默认 apps）
@@ -61,6 +69,7 @@ gen 选项:
   brick new ~/Projects/shop github.com/you/shop --git
   cd ~/Projects/shop && ./script/new-api.sh files/apis/user.api apps/user/api
   brick gen
+  brick rpc user         # apps/user/contract + apps/user/rpc
 
 新项目依赖已发布的 github.com/291700351/brick-go/pkg/*，不复制基础库源码，
 也不需要 tools/gen 或每个服务各自的 cmd/gen。
