@@ -10,12 +10,10 @@ import (
 )
 
 type newOptions struct {
-	target      string
-	newModule   string
-	dropExample bool
-	initGit     bool
-	force       bool
-	from        string
+	target    string
+	newModule string
+	initGit   bool
+	force     bool
 }
 
 func runNew(args []string) error {
@@ -41,46 +39,21 @@ func runNew(args []string) error {
 		return err
 	}
 
-	// 1. 铺文件
-	fmt.Fprintf(os.Stderr, "1/4 生成脚手架 -> %s\n", abs)
-	if opts.from != "" {
-		if err := copyTree(opts.from, abs); err != nil {
-			return fmt.Errorf("从 %s 复制: %w", opts.from, err)
-		}
-	} else {
-		if err := extractScaffold(abs); err != nil {
-			return fmt.Errorf("解压内嵌脚手架: %w", err)
-		}
+	// 1. 铺骨架：只有 Makefile / go.work / template / script / 示例 api，不含基础库源码
+	fmt.Fprintf(os.Stderr, "1/3 生成项目骨架 -> %s\n", abs)
+	if err := extractScaffold(abs); err != nil {
+		return fmt.Errorf("解压内嵌骨架: %w", err)
 	}
 
-	// 2. 换 module 前缀
-	oldModule, err := oldModuleOf(abs)
-	if err != nil {
+	// 2. README 里写清楚本项目的 module 与依赖方式
+	fmt.Fprintln(os.Stderr, "2/3 写 README.md")
+	if err := renderReadme(abs, opts.newModule); err != nil {
 		return err
 	}
-	if oldModule == opts.newModule {
-		return fmt.Errorf("新 module 前缀与脚手架相同（%s），无需替换", oldModule)
-	}
-	fmt.Fprintf(os.Stderr, "2/4 替换 module 前缀 %s -> %s\n", oldModule, opts.newModule)
-	n, err := replaceModule(abs, oldModule, opts.newModule)
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return errors.New("一个文件都没替换到，脚手架内容可能坏了")
-	}
 
-	// 3. 可选：去掉示例服务
-	if opts.dropExample {
-		fmt.Fprintln(os.Stderr, "3/4 删除示例服务 apps/")
-		if err := dropExample(abs); err != nil {
-			return err
-		}
-	}
-
-	// 4. 可选：git init
+	// 3. 可选：git init
 	if opts.initGit {
-		fmt.Fprintln(os.Stderr, "4/4 git init + 首次提交")
+		fmt.Fprintln(os.Stderr, "3/3 git init + 首次提交")
 		if err := initGit(abs); err != nil {
 			fmt.Fprintf(os.Stderr, "警告: git 初始化失败（可稍后手动做）: %v\n", err)
 		}
@@ -95,18 +68,12 @@ func parseNewArgs(args []string) (newOptions, error) {
 	var pos []string
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; a {
-		case "-e", "--drop-example":
-			opts.dropExample = true
 		case "-g", "--git":
 			opts.initGit = true
 		case "-f", "--force":
 			opts.force = true
-		case "--from":
-			i++
-			if i >= len(args) {
-				return opts, errors.New("--from 后面要跟目录")
-			}
-			opts.from = args[i]
+		case "-e", "--drop-example":
+			// 历史参数：新骨架本来就不带 apps/ 示例，保留只为不打断已有脚本
 		case "-h", "--help":
 			usage()
 			os.Exit(0)
@@ -128,18 +95,27 @@ func parseNewArgs(args []string) (newOptions, error) {
 	return opts, nil
 }
 
+func renderReadme(dir, module string) error {
+	p := filepath.Join(dir, "README.md")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return fmt.Errorf("读骨架 README: %w", err)
+	}
+	name := filepath.Base(module)
+	out := strings.ReplaceAll(string(b), "{{MODULE}}", module)
+	out = strings.ReplaceAll(out, "{{NAME}}", name)
+	return os.WriteFile(p, []byte(out), 0o644)
+}
+
 func printNextSteps(dir string, opts newOptions) {
 	fmt.Printf("\n完成: %s   module: %s\n\n下一步:\n", dir, opts.newModule)
 	fmt.Println("  cd " + dir)
-	fmt.Println("  make all                      # 全模块 build + vet")
-	fmt.Println("  make gen                      # 按各服务 internal/model 生成 dao/repo/svc")
-	if !opts.dropExample {
-		fmt.Println("  make example                  # 跑示例服务（先改 etc/user-api.yaml 的 DSN）")
-	}
-	fmt.Println("  ./script/new-api.sh files/apis/xxx.api apps/xxx/api   # 新服务")
+	fmt.Println("  ./script/new-api.sh files/apis/user.api apps/user/api   # 建第一个服务")
+	fmt.Println("  vi apps/user/api/internal/model/user.go                # 定义表")
+	fmt.Println("  make gen                                               # 生成 dao/repo/svc")
+	fmt.Println("  make all                                               # 编译")
 	fmt.Println()
-	fmt.Println("提示: 建完服务要先写 internal/model，再 make gen，service 才能编译。")
-	_ = opts // 保持签名；force/git 已在上面消费
+	fmt.Println("提示: 基础库不在本项目里，依赖走 go.mod（brick gen 会自动拉 pkg/xgen）。")
 }
 
 // initGit 建一个新仓库并提交首版；本机没配身份时用占位身份兜底。
@@ -159,7 +135,7 @@ func initGit(dir string) error {
 	if err := run("add", "-A"); err != nil {
 		return err
 	}
-	args := []string{"commit", "-q", "-m", "init: from brick-go scaffold"}
+	args := []string{"commit", "-q", "-m", "init: from brick new"}
 	if !hasGitIdentity(dir) {
 		args = append([]string{"-c", "user.name=brick", "-c", "user.email=brick@localhost"}, args...)
 	}

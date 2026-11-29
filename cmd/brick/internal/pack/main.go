@@ -1,10 +1,15 @@
-// pack 把仓库里的脚手架内容打成一个 tar.gz，供 cmd/brick 嵌入二进制。
+// pack 把"新项目骨架"打成 tar.gz，供 cmd/brick 内嵌进二进制。
 //
-//	go generate ./...        # 在 cmd/brick 下，由 scaffold.go 里的 go:generate 触发
+//	go generate ./...        # 在 cmd/brick 下，由 scaffold.go 的 go:generate 触发
 //	go run ./internal/pack   # 手动重打
 //
-// 排除：.git、cmd/（CLI 自己不进脚手架）、*/bin、_gentmp、*.log。
-// go.work 会被重写（去掉 ./cmd/brick），否则派生出来的项目会引用一个不存在的目录。
+// 只打两类东西：
+//
+//	cmd/brick/skeleton/**  ->  项目骨架（Makefile、.gitignore、go.work、示例 api、new-api.sh）
+//	template/**            ->  goctl 模板（api / model / ...）
+//
+// 基础库 pkg/* 故意**不打进去**：它们是已发布的 Go module，新项目通过 go.mod 依赖，
+// 不需要也不应该复制一份源码。业务代码（apps/）同理不带。
 package main
 
 import (
@@ -21,11 +26,22 @@ import (
 	"time"
 )
 
+// 固定时间戳：同一份内容每次打出来的字节一致，便于比对
+var epoch = time.Unix(0, 0)
+
 func main() {
 	out := flagValue("-out", "scaffold.tar.gz")
 	root, err := findRoot()
 	if err != nil {
 		log.Fatalf("定位仓库根: %v", err)
+	}
+
+	entries, err := collect(root)
+	if err != nil {
+		log.Fatalf("收集骨架: %v", err)
+	}
+	if err := validate(entries); err != nil {
+		log.Fatalf("骨架不完整: %v", err)
 	}
 
 	tmp, err := os.CreateTemp("", "brick-scaffold-*.tar.gz")
@@ -34,7 +50,7 @@ func main() {
 	}
 	defer os.Remove(tmp.Name())
 
-	if err := writeTarGz(tmp, root); err != nil {
+	if err := writeTarGz(tmp, root, entries); err != nil {
 		log.Fatalf("打包: %v", err)
 	}
 	if err := tmp.Close(); err != nil {
@@ -49,7 +65,181 @@ func main() {
 	}
 
 	st, _ := os.Stat(out)
-	fmt.Printf("packed %s (%d KB, root=%s)\n", out, st.Size()/1024, root)
+	fmt.Printf("packed %s (%d KB, %d entries, root=%s)\n", out, st.Size()/1024, len(entries), root)
+}
+
+type entry struct {
+	arc  string // 包内路径（slash 分隔）
+	dir  bool
+	mode fs.FileMode
+	from string // 磁盘源路径；目录为空
+}
+
+func collect(root string) ([]entry, error) {
+	var out []entry
+	add := func(base, prefix string) error {
+		return filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			rel, err := filepath.Rel(base, p)
+			if err != nil {
+				return err
+			}
+			if rel == "." {
+				return nil
+			}
+			switch d.Name() {
+			case ".git", "bin", "_gentmp":
+				if d.IsDir() {
+					return fs.SkipDir
+				}
+			}
+			if !d.Type().IsRegular() && !d.IsDir() {
+				return nil // 符号链接等一律不进包
+			}
+			arc := filepath.ToSlash(filepath.Join(prefix, rel))
+			if d.IsDir() {
+				out = append(out, entry{arc: arc + "/", dir: true})
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			out = append(out, entry{arc: arc, mode: info.Mode().Perm(), from: p})
+			return nil
+		})
+	}
+	if err := add(filepath.Join(root, "cmd", "brick", "skeleton"), ""); err != nil {
+		return nil, err
+	}
+	if err := add(filepath.Join(root, "template"), "template"); err != nil {
+		return nil, err
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].arc < out[j].arc })
+	return out, nil
+}
+
+// validate 挡住"骨架漏了关键文件"这种低级错误——那种错误往往发布后才被发现。
+func validate(entries []entry) error {
+	want := []string{
+		"Makefile",
+		".gitignore",
+		"go.work",
+		"files/apis/user.api",
+		"script/new-api.sh",
+		"template/api/context.tpl",
+		"template/api/handler.tpl",
+		"template/api/main.tpl",
+		"template/model",
+	}
+	have := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		have[e.arc] = true
+	}
+	var missing []string
+	for _, w := range want {
+		if !have[w] && !have[w+"/"] {
+			missing = append(missing, w)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("缺少 %v", missing)
+	}
+	// 反向检查：基础库与业务代码不该进骨架
+	for _, e := range entries {
+		for _, bad := range []string{"pkg/", "apps/", "cmd/"} {
+			if strings.HasPrefix(e.arc, bad) {
+				return fmt.Errorf("骨架里不该有 %s（%s）", bad, e.arc)
+			}
+		}
+	}
+	return nil
+}
+
+func writeTarGz(dst io.Writer, root string, entries []entry) error {
+	gz := gzip.NewWriter(dst)
+	tw := tar.NewWriter(gz)
+
+	for _, e := range entries {
+		if e.dir {
+			if err := tw.WriteHeader(&tar.Header{
+				Name:     e.arc,
+				Typeflag: tar.TypeDir,
+				Mode:     0o755,
+				ModTime:  epoch,
+			}); err != nil {
+				return err
+			}
+			continue
+		}
+		b, err := os.ReadFile(e.from)
+		if err != nil {
+			return err
+		}
+		perm := int64(e.mode)
+		if perm == 0 {
+			perm = 0o644
+		}
+		if err := tw.WriteHeader(&tar.Header{
+			Name:     e.arc,
+			Typeflag: tar.TypeReg,
+			Mode:     perm,
+			Size:     int64(len(b)),
+			ModTime:  epoch,
+		}); err != nil {
+			return err
+		}
+		if _, err := tw.Write(b); err != nil {
+			return err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return err
+	}
+	return gz.Close()
+}
+
+// findRoot 从当前目录往上找同时含 template/api 与 cmd/brick/skeleton 的仓库根。
+func findRoot() (string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	for {
+		if isFile(filepath.Join(dir, "cmd", "brick", "skeleton", "Makefile")) &&
+			isFile(filepath.Join(dir, "template", "api", "handler.tpl")) {
+			return dir, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf("从 %s 向上没找到仓库根（需要 template/api 与 cmd/brick/skeleton）", dir)
+		}
+		dir = parent
+	}
+}
+
+func isFile(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 func flagValue(name, def string) string {
@@ -62,163 +252,4 @@ func flagValue(name, def string) string {
 		}
 	}
 	return def
-}
-
-// findRoot 从当前目录向上找含 pkg/xerr/go.mod 的仓库根。
-func findRoot() (string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "pkg", "xerr", "go.mod")); err == nil {
-			return dir, nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", fmt.Errorf("从 %s 向上没找到仓库根（缺 pkg/xerr/go.mod）", dir)
-		}
-		dir = parent
-	}
-}
-
-func skip(rel string) bool {
-	base := filepath.Base(rel)
-	switch {
-	case rel == ".git" || strings.HasPrefix(rel, ".git/"), strings.HasPrefix(rel, ".git"+string(filepath.Separator)):
-		return true
-	case strings.HasPrefix(rel, "cmd"), rel == "cmd": // CLI 自身不进脚手架
-		return true
-	case base == "bin" || base == "_gentmp":
-		return true
-	case strings.HasPrefix(base, ".") && base != ".gitignore" && base != ".gitattributes":
-		// .idea / .vscode / .DS_Store 这类编辑器与系统垃圾不进脚手架
-		return true
-	case strings.HasSuffix(base, ".log"):
-		return true
-	}
-	return false
-}
-
-func writeTarGz(w io.Writer, root string) error {
-	gz := gzip.NewWriter(w)
-	defer gz.Close()
-	tw := tar.NewWriter(gz)
-	defer tw.Close()
-
-	type entry struct {
-		rel  string
-		info fs.FileInfo
-	}
-	var entries []entry
-	err := filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(root, p)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		if rel == "." {
-			return nil // 根目录本身要进去
-		}
-		if skip(rel) {
-			if info.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		// 符号链接等一律跳过：脚手架里不该有，带上也会在 Windows 上炸
-		if !info.Mode().IsRegular() && !info.IsDir() {
-			return nil
-		}
-		entries = append(entries, entry{rel: rel, info: info})
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].rel < entries[j].rel })
-
-	epoch := time.Unix(0, 0)
-	for _, e := range entries {
-		var body []byte
-		name := e.rel
-		mode := int64(e.info.Mode().Perm())
-
-		if e.info.IsDir() {
-			name += "/"
-		} else {
-			if e.rel == "go.work" {
-				b, err := rewriteGoWork(filepath.Join(root, e.rel))
-				if err != nil {
-					return err
-				}
-				body = b
-			} else {
-				b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(e.rel)))
-				if err != nil {
-					return err
-				}
-				body = b
-			}
-		}
-
-		hdr := &tar.Header{
-			Name:    name,
-			Mode:    mode,
-			ModTime: epoch, // 固定时间戳：同样内容打出同样的包
-			Size:    int64(len(body)),
-		}
-		if e.info.IsDir() {
-			hdr.Typeflag = tar.TypeDir
-			hdr.Size = 0
-		} else {
-			hdr.Typeflag = tar.TypeReg
-		}
-		if err := tw.WriteHeader(hdr); err != nil {
-			return err
-		}
-		if len(body) > 0 {
-			if _, err := tw.Write(body); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// rewriteGoWork 去掉 CLI 自己的 use 行，派生项目里不该有 cmd/brick。
-func rewriteGoWork(path string) ([]byte, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	lines := strings.Split(string(b), "\n")
-	out := lines[:0]
-	for _, line := range lines {
-		if strings.TrimSpace(line) == "./cmd/brick" {
-			continue
-		}
-		out = append(out, line)
-	}
-	return []byte(strings.Join(out, "\n")), nil
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
 }

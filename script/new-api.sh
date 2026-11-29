@@ -53,4 +53,4 @@ if ! goctl api go -api "$api_file" -dir . --home "$root/template" --style go_zer
 fi
 
 echo "scaffolded $svc_dir (module $mod_name)"
-echo "next: 在 $svc_dir/internal/model 里定义结构体，回仓库根跑 make gen（或 go run ./tools/gen $svc_dir）"
+echo "next: 在 $svc_dir/internal/model 里定义结构体，回仓库根跑 make gen（或 brick gen）"

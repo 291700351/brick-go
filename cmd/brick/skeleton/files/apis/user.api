@@ -1,0 +1,29 @@
+syntax = "v1"
+
+info(
+	title:   "brick 示例接口"
+	desc:    "brick new 生成的示例，改掉或删掉都行"
+	version: "v0.0.1"
+)
+
+type UserProfile {
+	UserId int64  `json:"userId"`
+	Phone  string `json:"phone"`
+}
+
+@server(
+	prefix: /api/v1
+)
+service user-api {
+	@handler ping
+	get /ping returns (string)
+}
+
+@server(
+	prefix: /api/v1
+	jwt:    JwtAuth
+)
+service user-api {
+	@handler profile
+	get /user/profile returns (UserProfile)
+}

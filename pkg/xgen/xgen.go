@@ -1,6 +1,6 @@
 // Package xgen 把"表 → dao / repo / svc 访问器"的生成逻辑集中在这里。
 //
-// 各服务不再需要自己的 cmd/gen：仓库根的 tools/gen 会解析各模块的 internal/model，
+// 各服务不再需要自己的 cmd/gen：brick CLI 的 gen 子命令会解析各模块的 internal/model，
 // 在模块目录里起一个临时 main 把 model 值交给 Run。
 package xgen
 
@@ -22,7 +22,7 @@ import (
 )
 
 // Run 在**当前模块目录**里生成 query / dao / repo / svc 四份代码，
-// 所以调用前必须把工作目录切到该服务的模块根（tools/gen 用 go run 的方式做到这点）。
+// 所以调用前必须把工作目录切到该服务的模块根（brick gen 用 go run 的方式做到这点）。
 //
 // models 是模型结构体的零值列表，由调用方的临时 main 传进来——
 // 泛型 DO 的生成需要真实的类型，靠反射猜不出来。

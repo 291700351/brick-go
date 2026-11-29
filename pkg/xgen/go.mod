@@ -1,4 +1,4 @@
-module github.com/291700351/brick-go/tools/gen
+module github.com/291700351/brick-go/pkg/xgen
 
 go 1.27.3
 

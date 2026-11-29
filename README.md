@@ -14,11 +14,10 @@ go-zero + gorm/gen 的 API 服务基座。把"每次开新项目都要重写一�
 | 目录 | 内容 |
 | --- | --- |
 | `apps/` | 业务服务。一个服务一个 module，示例是 `apps/user/api` |
-| `pkg/` | 基础库，每包独立 `go.mod`：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` |
+| `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` `xgen` |
 | `template/` | goctl 模板。`template/api` 是 api 服务全套，另有 `model/mongo/rpc/gateway/kube` |
-| `tools/gen/` | 仓库级代码生成器（唯一入口，服务里不放 `cmd/gen`） |
+| `cmd/brick/` | CLI：`brick new` 建项目、`brick gen` 生成 dao/repo；`cmd/brick/skeleton/` 是新项目骨架 |
 | `files/apis/` | `.api` 定义 |
-| `cmd/brick/` | 脚手架 CLI：`brick new` 建新项目（内嵌整份脚手架，见下文） |
 | `script/` | `new-api.sh`（新建服务）、`release.sh`（给子模块打 tag） |
 | `go.work` | 工作区：把 apps 与 pkg 串起来，本地改动互相可见，**必须提交** |
 
@@ -39,15 +38,31 @@ Go 版本以 `go.work` 为准（当前 `1.27.3`），首次构建会自动拉 to
 
 ## 用 CLI 创建新项目
 
-仓库带一个可执行程序 `cmd/brick`，它的二进制里**内嵌了整份脚手架**（`pkg/` 的 8 个基础库、`template/` 的 goctl 模板、
-`tools/gen` 生成器、`Makefile`、`script/`、`go.work`）。装一次，之后建项目**不用 clone 本仓库、不用 GitHub 模板功能、也不联网**。
+`cmd/brick` 是个可执行程序，`brick new` 建出来的项目**只带模板与脚本，不带基础库源码**：
+`pkg/*` 是已发布的 Go module，新项目在自己的 `go.mod` 里 require 它们，升级靠 `go get ...@latest`。
+
+二进制里内嵌的是"项目骨架"（`cmd/brick/skeleton/` + `template/`），解压即可用，
+不需要 clone 本仓库，也不需要用 GitHub 的模板功能。
 
 ```bash
-go install github.com/291700351/brick-go/cmd/brick@latest    # 需要 cmd/brick 打过 tag
+GOPROXY=https://goproxy.cn GOSUMDB=off go install github.com/291700351/brick-go/cmd/brick@latest
 # 或者在仓库里：make cli，然后 ./bin/brick new ...
 
 brick new ~/Projects/myapp github.com/you/myapp
 ```
+
+建出来的目录：
+
+```
+myapp/
+├── Makefile              build / vet / test / tidy / gen
+├── go.work               工作区，new-api.sh 会把服务登记进来
+├── files/apis/user.api   示例
+├── template/             goctl 模板
+└── script/new-api.sh
+```
+
+没有 `pkg/`、没有 `apps/`、没有 `tools/gen`，也没有每个服务各自的 `cmd/gen`。
 
 `cmd/brick` 只依赖标准库，`go.mod` 声明 `go 1.21`——**Go ≥ 1.21 都能直接装**，不会触发 toolchain 下载。
 国内网络装不上时基本是这两类，都跟 CLI 本身无关：
@@ -62,44 +77,51 @@ GOPROXY=https://goproxy.cn GOSUMDB=off go install github.com/291700351/brick-go/
 #    cmd/brick/vX.Y.Z 这个 tag 没推上去（git push origin --tags）。@latest 只认子目录模块自己的 tag
 ```
 
-| 参数 / 选项 | 说明 |
+| `brick new` 参数 / 选项 | 说明 |
 | --- | --- |
 | `<目标目录>` | 必须不存在、为空，或显式加 `--force`；绝不默认覆盖已有项目 |
-| `<module 前缀>` | 新仓库的 module 前缀，`pkg/xerr` 会变成 `<前缀>/pkg/xerr` |
-| `-e, --drop-example` | 不带 `apps/` 示例服务，并从 `go.work` 摘掉，适合从零开始 |
+| `<module 前缀>` | 本项目的 Go module 前缀，写进服务 `go.mod`、README 与示例 |
 | `-g, --git` | 顺手 `git init` + 首次提交 |
 | `-f, --force` | 目标目录非空也写入（会覆盖同名文件） |
-| `--from <目录>` | 不从内嵌脚手架解压，改用本地仓库目录（改脚手架时自测用） |
 
-它做的事：解压内嵌脚手架 → 从 `pkg/xerr/go.mod` 反推旧 module 前缀、在全部文本文件里换成你的前缀 → 可选删示例 → 可选 `git init`。
-`replace ../xctx` 这类相对路径不用动；`cmd/brick` 自己不会被打进脚手架（打包时连 `go.work` 里的 use 行一起剔除）。
+### 建业务服务的顺序
 
-派生完先确认链路：
+`internal/query`、`internal/dao`、`internal/repo` 是生成物：没有 model 就没有它们，`svc` 也就编译不过。
 
 ```bash
 cd ~/Projects/myapp
-make all      # 全模块 build + vet
-make test     # 全模块 go test
-make gen      # 有服务就生成，没有服务会提示跳过（不算失败）
+./script/new-api.sh files/apis/user.api apps/user/api   # 1. scaffold（首次会拉依赖）
+vi apps/user/api/internal/model/user.go                 # 2. 定义表结构
+make gen                                                # 3. 生成 query/dao/repo/svc（= brick gen）
+make all                                                # 4. 编译
 ```
 
-建业务服务的顺序别错——`internal/dao`、`internal/query` 是生成物，没有模型就没有它们，`svc` 也就编译不过：
+`new-api.sh` 会用项目的 `template/` 生成服务，跑一次 `GOWORK=off go mod tidy` 把
+`github.com/291700351/brick-go/pkg/*`、go-zero、gorm 拉下来（`go mod tidy` 不认 workspace，所以显式关掉）。
+
+### brick gen
 
 ```bash
-./script/new-api.sh files/apis/order.api apps/order/api     # 1. scaffold
-vi apps/order/api/internal/model/order.go                   # 2. 写模型
-make gen                                                    # 3. 生成 query/dao/repo/svc
-make all                                                    # 4. 编译
+brick gen                        # 扫描 ./apps 下带 internal/model 的服务
+brick gen ./apps/order/api       # 只生成一个
+brick gen -root .                # 服务不在 apps/ 下
 ```
 
-### 改了脚手架要重新打包
+生成逻辑本身在 `pkg/xgen`（已发布）：CLI 只负责找服务、写一个临时 main、`go run` 它。
+服务 `go.mod` 里没有 `pkg/xgen` 时，`brick gen` 会自动 `go get .../pkg/xgen@latest`，
+所以新项目不需要复制生成器，也不需要 `cmd/gen/main.go`。
 
-CLI 内嵌的是编译期生成的 `cmd/brick/scaffold.tar.gz`。改了 `pkg/`、`template/`、`tools/gen` 之后必须重打，
-否则 `brick new` 建出来的还是旧内容：
+### 改了骨架或模板要重新打包
+
+CLI 内嵌的是编译期生成的 `cmd/brick/scaffold.tar.gz`，由 `cmd/brick/skeleton/` 与仓库根的
+`template/` 组成。改了这两处必须重打，否则 `brick new` 建出来的还是旧内容：
 
 ```bash
 cd cmd/brick && go generate ./...     # 等价 go run ./internal/pack -out scaffold.tar.gz
 ```
+
+打包器会校验骨架完整性（缺 `Makefile`/`go.work`/`template/api` 直接报错），
+并拒绝把 `pkg/`、`apps/`、`cmd/` 打进去。
 
 ### 发布到 GitHub
 
@@ -109,16 +131,18 @@ git push -u origin master
 git push origin --tags
 ```
 
-仓库内开发靠 `go.work` + `replace`，不打 tag 也能编；但别的项目 `go get 你的仓库/pkg/xdao` 要求存在
-`pkg/xdao/v0.1.0` 这类 tag，`go install .../cmd/brick@latest` 要求存在 `cmd/brick/v0.1.0`。派生时 module 路径变了，
-旧 tag 不能复用，要在新仓库重打：
+仓库内开发靠 `go.work`，不打 tag 也能编；但**别的项目取用**要靠 tag：
+`go get github.com/291700351/brick-go/pkg/xdao@latest` 读的是 `pkg/xdao/vX.Y.Z`，
+`go install .../cmd/brick@latest` 读的是 `cmd/brick/vX.Y.Z`。每个子模块一个 tag，路径 `<目录>/v<版本>`：
 
 ```bash
-for m in pkg/xctx pkg/xdao pkg/xerr pkg/xhttp pkg/xid pkg/xjwt pkg/xresp pkg/xvalidator cmd/brick; do
-	./script/release.sh $m v0.1.0
+for m in pkg/xctx pkg/xdao pkg/xerr pkg/xhttp pkg/xid pkg/xjwt pkg/xresp pkg/xvalidator pkg/xgen cmd/brick; do
+	./script/release.sh $m v0.1.1
 done
 git push origin --tags
 ```
+
+改了某个 pkg 的 API 就给它单独升版本（如 `pkg/xhttp v0.1.2`），其他包不用跟着动。
 
 ## 分层
 

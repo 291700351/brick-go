@@ -11,5 +11,5 @@ use (
 	./pkg/xjwt
 	./pkg/xresp
 	./pkg/xvalidator
-	./tools/gen
+	./pkg/xgen
 )

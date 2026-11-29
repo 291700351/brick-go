@@ -1,8 +1,10 @@
-// brick 是 brick-go 脚手架的命令行工具：不 clone、不依赖 GitHub 模板，
-// 二进制里内嵌了整份脚手架（pkg / template / tools/gen / Makefile / script）。
+// brick 是 brick-go 的命令行工具：一条命令建项目、生成 dao/repo，不用 clone 仓库、
+// 也不用 GitHub 的模板功能。二进制里内嵌的是"项目骨架"（模板 + Makefile + 脚本），
+// 基础库 pkg/* 仍然通过 go.mod 依赖，不复制源码。
 //
 //	go install github.com/291700351/brick-go/cmd/brick@latest
 //	brick new ~/Projects/myapp github.com/you/myapp
+//	brick gen
 package main
 
 import (
@@ -23,8 +25,10 @@ func main() {
 	switch os.Args[1] {
 	case "new":
 		err = runNew(os.Args[2:])
+	case "gen":
+		err = runGen(os.Args[2:])
 	case "version", "-v", "--version":
-		fmt.Printf("brick %s (builtin scaffold)\n", version)
+		fmt.Printf("brick %s (builtin skeleton)\n", version)
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -42,19 +46,23 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `brick %s —— brick-go 脚手架
 
 用法:
-  brick new <目标目录> <module 前缀> [选项]
+  brick new <目标目录> <module 前缀> [选项]   建新项目（只带模板与脚本，基础库走 go.mod）
+  brick gen [选项] [模块目录...]              扫描各服务 internal/model，生成 query/dao/repo/svc
 
-选项:
-  -e, --drop-example   不要 apps/ 示例服务（从零开始）
+new 选项:
   -g, --git            顺手 git init + 首次提交
   -f, --force          目标目录非空也照样写入（会覆盖同名文件）
-      --from <目录>    不从内嵌脚手架解压，改用本地仓库目录（开发/离线用）
+
+gen 选项:
+  -root <目录>         扫描服务的根目录（默认 apps）
+  -dir <模块目录>      只生成指定模块
 
 例子:
-  brick new ~/Projects/shop github.com/you/shop
-  brick new ~/Projects/shop github.com/you/shop --drop-example --git
+  brick new ~/Projects/shop github.com/you/shop --git
+  cd ~/Projects/shop && ./script/new-api.sh files/apis/user.api apps/user/api
+  brick gen
 
-脚手架内容: pkg/（8 个基础库）、template/（goctl 模板）、tools/gen（代码生成）、
-Makefile、script/、go.work。新建的目录自带这些能力，不需要再回到本仓库。
+新项目依赖已发布的 github.com/291700351/brick-go/pkg/*，不复制基础库源码，
+也不需要 tools/gen 或每个服务各自的 cmd/gen。
 `, version)
 }
