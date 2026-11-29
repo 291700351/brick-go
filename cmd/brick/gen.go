@@ -10,6 +10,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -22,10 +23,7 @@ import (
 	"strings"
 )
 
-const (
-	xgenModule  = "github.com/291700351/brick-go/pkg/xgen"
-	xgenVersion = "latest"
-)
+const xgenModule = "github.com/291700351/brick-go/pkg/xgen"
 
 func runGen(args []string) error {
 	fs := flag.NewFlagSet("brick gen", flag.ContinueOnError)
@@ -143,12 +141,19 @@ func ensureXgen(dir string) error {
 	if err := c.Run(); err == nil {
 		return nil
 	}
-	fmt.Fprintf(os.Stderr, "  依赖里没有 %s，执行 go get %s@%s\n", xgenModule, xgenModule, xgenVersion)
-	cmd := exec.Command("go", "get", xgenModule+"@"+xgenVersion)
+	// 不用 @latest：新 tag 刚推上去时代理的 latest 索引常常还是 404，
+	// 所以先自动识别可用版本（代理 @v/list → go list → 内置兜底），再按显式版本拉。
+	v := resolvePkgVersion("xgen")
+	if v == "" {
+		return errors.New("解析 " + xgenModule + " 版本失败：代理不可达且没有内置版本")
+	}
+	fmt.Fprintf(os.Stderr, "  依赖里没有 %s，执行 go get %s@%s\n", xgenModule, xgenModule, v)
+	cmd := exec.Command("go", "get", xgenModule+"@"+v)
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GONOSUMDB="+pkgSumDBPattern)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("拉取 %s 失败（网络或代理？可手动 go get %s@%s）: %w", xgenModule, xgenModule, xgenVersion, err)
+		return fmt.Errorf("拉取 %s@%s 失败（网络或代理？可手动 go get %s@%s）: %w", xgenModule, v, xgenModule, v, err)
 	}
 	return nil
 }

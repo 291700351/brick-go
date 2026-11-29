@@ -24,6 +24,8 @@ func main() {
 		err = runNew(os.Args[2:])
 	case "gen":
 		err = runGen(os.Args[2:])
+	case "deps":
+		err = runDeps(os.Args[2:])
 	case "rpc":
 		err = runRPC(os.Args[2:])
 	case "api":
@@ -53,6 +55,7 @@ func usage() {
   brick api <领域> [选项]                     建 <root>/<领域>/api，并跑 goctl api go
   brick rpc <领域> [选项]                     建 <root>/<领域>/contract + rpc，并跑 goctl 生成 pb
   brick gen [选项] [模块目录...]              扫描各服务 internal/model，生成 query/dao/repo/svc
+  brick deps [-root apps]                     给已有项目钉住 pkg 版本并 tidy（修依赖解析失败）
   brick completion <shell>                    输出 bash/zsh/fish 补全脚本
 
 new 选项:
@@ -74,6 +77,14 @@ rpc 专有:
 gen 选项:
   -root <目录>         扫描服务的根目录（默认 apps）
   -dir <模块目录>      只生成指定模块
+
+deps 选项:
+  -root <目录>         扫描服务的根目录（默认 apps）
+                       不给参数也可以：brick deps ./apps/user/api
+
+版本策略:
+  pkg/* 的版本由 CLI 自动识别（代理 @v/list → go list -versions → 内置兜底），
+  生成服务时直接写进 go.mod，不用 @latest，所以新 tag 没被索引也不会卡住。
 
 例子:
   brick new ~/Projects/shop github.com/you/shop --git
