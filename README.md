@@ -126,9 +126,8 @@ brick gen -root .                # 服务不在 apps/ 下
 `go mod tidy` 会直接报 `no matching versions for query "latest"` 或者 sumdb 404。
 所以 CLI 一律先解析出**具体版本号**，再写进 `go.mod`：
 
-1. 请求代理的 `/<module>/@v/list`，取最大的正式版本（不走 sumdb，最快看到新 tag）
-2. 拿不到就退到 `go list -m -versions`
-3. 还拿不到就用 CLI 内置的 `pkgFallback`（`cmd/brick/deps.go`），离线也能定版本
+1. 请求代理的 `/<module>/@v/list`（不走 sumdb，最快看到新 tag）、`go list -m -versions`（含 `GOPROXY` 里的 `direct`）、以及内置镜像，**取这些来源里最大的正式版本**
+2. 都拿不到就用 CLI 内置的 `pkgFallback`（由 `cmd/brick/deps.go` 的 `pkgVersion` 铺满），离线也能定版本
 
 代理链路上会自动补一个阿里云镜像 `https://mirrors.aliyun.com/goproxy`（插在 `direct` 之前）：
 `goproxy.cn` / `goproxy.io` 对刚推上去的新仓库经常返回

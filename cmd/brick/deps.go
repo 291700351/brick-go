@@ -53,18 +53,22 @@ var (
 )
 
 // resolvePkgVersion 自动识别某个 pkg 模块当前可用的最新版本（进程内缓存，避免重复查代理）。
+// 取所有来源里最大的版本：用户配的代理、内置镜像、以及 go 自己（含 GOPROXY 里的 direct）。
 func resolvePkgVersion(name string) string {
 	if v, ok := resolvedVersion[name]; ok {
 		return v
 	}
 	mod := pkgModulePrefix + name
-	v := proxyLatest(mod)
-	if v == "" {
-		v = goListLatest(mod)
+	var cands []string
+	cands = append(cands, versionsFrom(mod, envProxyEntries())...)
+	cands = append(cands, versionsFrom(mod, proxyEntries())...) // 带镜像兜底
+	if v := goListLatest(mod); v != "" {
+		cands = append(cands, v)
 	}
+	v := maxVersion(cands)
 	if v == "" {
 		if fb := pkgFallback[name]; fb != "" {
-			fmt.Fprintf(os.Stderr, "  %s 取不到最新版本（代理未索引？），用内置版本 %s\n", name, fb)
+			fmt.Fprintf(os.Stderr, "  %s 取不到版本（代理未索引？），用内置版本 %s\n", name, fb)
 			v = fb
 		}
 	}
@@ -74,19 +78,10 @@ func resolvePkgVersion(name string) string {
 
 var resolvedVersion = map[string]string{}
 
-// proxyLatest 直接问代理：/<mod>/@v/list 拿全部版本再挑最大。
-// 这条路径不需要 sumdb，比 `go get @latest` 更早拿到新 tag。
-func proxyLatest(mod string) string {
-	vs := proxyVersions(mod)
-	if len(vs) == 0 {
-		return ""
-	}
-	return maxVersion(vs)
-}
-
-func proxyVersions(mod string) []string {
+// versionsFrom 从给定代理列表里取该模块的所有版本。
+func versionsFrom(mod string, proxies []string) []string {
 	client := &http.Client{Timeout: 10 * time.Second}
-	for _, p := range proxyEntries() {
+	for _, p := range proxies {
 		u := strings.TrimSuffix(p, "/") + "/" + mod + "/@v/list"
 		req, err := http.NewRequest(http.MethodGet, u, nil)
 		if err != nil {
@@ -108,12 +103,22 @@ func proxyVersions(mod string) []string {
 	return nil
 }
 
-// proxyEntries 把 GOPROXY 拆成可用的 http 地址；direct / off 跳过（本机通常连不上 GitHub）。
-// 末尾再补一个阿里云镜像：goproxy.cn / goproxy.io 对刚推上去的新仓库经常拉不到
-// （报 "git ls-remote ... failed"，是代理自己连不上 GitHub），阿里云镜像通常能拿到。
-func proxyEntries() []string {
+// mirrorGoproxy 是兜底镜像，只在用户自己配的代理都拿不到时才会用到。
+const mirrorGoproxy = "https://mirrors.aliyun.com/goproxy"
+
+// envProxyEntries 只认用户自己配的 GOPROXY（不含镜像兜底）。
+func envProxyEntries() []string { return parseProxyList(os.Getenv("GOPROXY")) }
+
+// proxyEntries 是带镜像兜底的代理链。
+func proxyEntries() []string { return parseProxyList(depsGoProxy()) }
+
+// proxyLatest 只问代理链（含镜像）能看到的最高版本。
+func proxyLatest(mod string) string { return maxVersion(versionsFrom(mod, proxyEntries())) }
+
+// parseProxyList 把 "a,b,direct" 拆成可用的 http 地址；direct / off 跳过（本机通常连不上 GitHub）。
+func parseProxyList(chain string) []string {
 	var out []string
-	for _, raw := range strings.FieldsFunc(depsGoProxy(), func(r rune) bool { return r == ',' || r == '|' }) {
+	for _, raw := range strings.FieldsFunc(chain, func(r rune) bool { return r == ',' || r == '|' }) {
 		p := strings.TrimSpace(raw)
 		if p == "" || p == "direct" || p == "off" || p == "none" {
 			continue
@@ -126,16 +131,13 @@ func proxyEntries() []string {
 	return out
 }
 
-// mirrorGoproxy 是兜底镜像，只在用户自己配的代理都拿不到时才会用到。
-const mirrorGoproxy = "https://mirrors.aliyun.com/goproxy"
-
 // depsGoProxy 返回带镜像兜底的 GOPROXY：用户配的代理在前，阿里云镜像插在 direct 之前。
 func depsGoProxy() string {
 	gp := os.Getenv("GOPROXY")
 	if gp == "" {
 		gp = "https://goproxy.cn,direct"
 	}
-	if gp == "off" || gp == "none" {
+	if gp == "off" || gp == "none" { // 用户明确关网，别偷偷加镜像
 		return gp
 	}
 	if strings.Contains(gp, mirrorGoproxy) {
@@ -147,6 +149,7 @@ func depsGoProxy() string {
 	return gp + "," + mirrorGoproxy
 }
 
+// parseVersionList 解析 /@v/list 的每行版本号。
 func parseVersionList(s string) []string {
 	var vs []string
 	for _, line := range strings.Split(s, "\n") {
