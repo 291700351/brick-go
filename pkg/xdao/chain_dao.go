@@ -53,7 +53,7 @@ type ChainDao[T Base, D gen.IGenericsDo[D, *T]] struct {
 	condCount int // Where/Not/Or/Having 的调用次数，写操作守卫用
 }
 
-// NewRepo 建立请求级仓储。pk 可选，省略时按 "id" 列名推导。
+// WrapDao 建立请求级仓储。pk 可选，省略时按 "id" 列名推导。
 func WrapDao[T Base, D gen.IGenericsDo[D, *T]](
 	do D,
 	pk ...field.Int64,

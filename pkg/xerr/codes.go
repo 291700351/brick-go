@@ -21,21 +21,22 @@ const (
 
 // 常用错误，业务层直接 return。
 var (
-	// 参数
+	// ErrParamInvalid  参数相关
+
 	ErrParamInvalid = WithStatus(CodeParamInvalid, http.StatusBadRequest, "参数错误")
 	ErrParamMissing = WithStatus(CodeParamMissing, http.StatusBadRequest, "缺少必要参数")
 
-	// 认证 / 权限（401/403 让客户端走登录态失效逻辑）
+	// ErrUnauthorized 认证 / 权限（401/403 让客户端走登录态失效逻辑）
 	ErrUnauthorized    = WithStatus(CodeUnauthorized, http.StatusUnauthorized, "登录已过期，请重新登录")
 	ErrInvalidCred     = New(CodeInvalidCred, "手机号或密码错误")
 	ErrForbidden       = WithStatus(CodeForbidden, http.StatusForbidden, "没有操作权限")
 	ErrAccountDisabled = New(CodeAccountDisabled, "账号已被禁用，请联系管理员")
 
-	// 业务
+	// ErrRecordNotFound 业务
 	ErrRecordNotFound = New(CodeNotFound, "数据不存在")
 	ErrConflict       = New(CodeConflict, "数据已存在或状态冲突")
 
-	// 系统
+	// ErrTooManyRequests 系统
 	ErrTooManyRequests = WithStatus(CodeTooManyRequests, http.StatusTooManyRequests, "请求过于频繁，请稍后再试")
 	ErrInternal        = WithStatus(CodeInternal, http.StatusInternalServerError, "服务器开小差了，请稍后重试")
 	ErrNotImplemented  = WithStatus(50100, http.StatusNotImplemented, "功能暂未开放")
