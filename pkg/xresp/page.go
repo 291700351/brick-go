@@ -23,11 +23,12 @@ func NewPage[T any](page, size int, total int64, list []T) Page[T] {
 		pages = (total + int64(size) - 1) / int64(size)
 	}
 	return Page[T]{
-		Page:    page,
-		Size:    size,
-		Pages:   pages,
-		Total:   total,
-		List:    list,
-		HasMore: int64(page*size) < total,
+		Page:  page,
+		Size:  size,
+		Pages: pages,
+		Total: total,
+		List:  list,
+		// size<=0 表示不分页/查全部，此时没有"下一页"可言
+		HasMore: size > 0 && int64(page*size) < total,
 	}
 }

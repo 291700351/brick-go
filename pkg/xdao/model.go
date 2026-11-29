@@ -27,7 +27,7 @@ type Model struct {
 }
 
 func (m Model) GetId() int64 { return m.Id }
-func (Model) XdaoBase()     {}
+func (Model) XdaoBase()      {}
 
 // SnowflakeModel 雪花主键 + 时间戳 + 软删除。
 //
@@ -43,7 +43,7 @@ type SnowflakeModel struct {
 }
 
 func (m SnowflakeModel) GetId() int64 { return m.Id }
-func (SnowflakeModel) XdaoBase()     {}
+func (SnowflakeModel) XdaoBase()      {}
 
 // SnowflakeId / AssignSnowflakeID 是给 Create 回调识别用的标记方法。
 // 必须用指针接收者：只有 *User 的方法集里才有它们（接口断言看得见提升方法，

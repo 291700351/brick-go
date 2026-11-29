@@ -1,6 +1,7 @@
 # xdao
 
-GORM 接入层：连接池、SQL 日志、四套 BaseModel、基于 `gorm.io/gen` 的类型安全仓储、全表写守卫、分页、轻量 op 日志。
+GORM 接入层：连接池、SQL 日志、两套 BaseModel、`ChainDao`（基于 `gorm.io/gen` 的类型安全仓储）、
+全表写守卫、分页、轻量 op 日志、事务入口。
 
 ```bash
 go get github.com/icelee/brick_server/pkg/xdao@v0.3.0
@@ -9,7 +10,7 @@ go get gorm.io/gen@v0.3.29
 
 依赖：`gorm.io/gorm`、`gorm.io/driver/mysql`、`gorm.io/gen`、`go-zero/core/logx`（只为日志出口一致）。
 
-> `gorm.io/gen` 在 Go 1.26 下必须配 `golang.org/x/tools@latest`，版本过低会在代码生成时报 `invalid array length -delta * delta`。
+> `gorm.io/gen` 在 Go 1.26+ 下要配较新的 `golang.org/x/tools`，版本过低会在生成时报 `invalid array length -delta * delta`。
 
 ## 连接
 
@@ -20,174 +21,197 @@ db := xdao.MustNew(xdao.Config{
     MaxIdleConns:    10,
     ConnMaxLifetime: time.Hour,
     ConnMaxIdleTime: 30 * time.Minute,
-    LogLevel:        "warn",                        // silent / error / warn / info
+    LogLevel:        "warn",                 // silent / error / warn / info
     SlowThreshold:   200 * time.Millisecond,
+    IgnoreNotFoundError: true,               // 查不到不算慢查询
     TablePrefix:     "",
-    OpLog:           false,                         // 轻量 op 日志开关，默认关
+    DisablePrepareStmt: false,
+    OpLog:           false,                  // 逐条 op 日志，默认关
 })
 ```
 
-默认值：池 50/10、寿命 1h、慢查询 200ms。`New` 返回 error（启动期用），`MustNew` 直接 panic（交给 `svc` 初始化）。
-`TranslateError: true` 已内置：唯一键冲突变成 `gorm.ErrDuplicatedKey`，不用解析 MySQL 1062。
-`IgnoreNotFoundError` 打开后慢日志不再记 `ErrRecordNotFound`（查不到不是慢查询）。
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `Dsn` | 必填 | 空或空白直接报错，不会拿到半残的连接 |
+| `MaxOpenConns` / `MaxIdleConns` | 50 / 10 | `<=0` 用默认 |
+| `ConnMaxLifetime` | 1h | `<=0` 用默认 |
+| `ConnMaxIdleTime` | 不设置 | 只在 `>0` 时生效 |
+| `LogLevel` | warn | `silent/error/warn/info`，未识别按 warn（不静默丢日志） |
+| `SlowThreshold` | 200ms | 超过走 `logx.Slowf` |
+| `IgnoreNotFoundError` | false | 打开后 `ErrRecordNotFound` 不进错误日志 |
+| `TablePrefix` | 空 | 表名前缀 |
+| `DisablePrepareStmt` | false | 关掉 prepared statement 缓存 |
+| `OpLog` | false | 逐条 SQL 打一行 `op/表/行数/耗时` |
+
+内置 `SkipDefaultTransaction: true`（单条写不加事务）、`TranslateError: true`（唯一键冲突变成 `gorm.ErrDuplicatedKey`，不用解析 1062）。
+
+```go
+xdao.Ping(db)     // 启动时可选的连通性检查
+xdao.Close(db)    // 优雅关闭
+```
 
 ## 模型
 
-四套基座，都满足 Repo 的泛型约束 `xdao.Base`（`GetID() int64` + 标记方法 `XdaoBase()`）：
+两套基座，都满足 `ChainDao` 的约束 `xdao.Base`（`GetId() int64` + 标记方法 `XdaoBase()`）：
 
-| 基座 | 主键 | 软删 |
-| --- | --- | --- |
-| `BaseModel` | 自增 `ID` | `DeletedAt` |
-| `BaseModelNoSoftDelete` | 自增 `ID` | — |
-| `SnowflakeModel` | 雪花 `ID`（DB 级 Create 回调赋值） | `DeletedAt` |
-| `SnowflakeModelNoSoftDelete` | 雪花 `ID` | — |
+| 基座 | 主键 | 软删 | 适用 |
+| --- | --- | --- | --- |
+| `Model` | 自增 `Id` | `DeletedAt` | 单库单表、插入后才需要 ID |
+| `SnowflakeModel` | 雪花 `Id`（DB 级 Create 回调赋值） | `DeletedAt` | 分库分表、写库前就要 ID、给前端当单号 |
 
 ```go
 type Order struct {
-    xdao.BaseModel          // ID / CreatedAt / UpdatedAt / DeletedAt
-    No     string `gorm:"size:64;uniqueIndex"`
-    Status int8   `gorm:"default:1"`
+    xdao.SnowflakeModel       // Id / CreatedAt / UpdatedAt / DeletedAt
+    No     string `gorm:"size:64;uniqueIndex" json:"no"`
+    Status int8   `gorm:"default:1" json:"status"`
 }
 
-func (Order) TableName() string { return "orders" }
-```
-
-雪花 ID 走 DB 级 Create 回调，所以**不要**在嵌入结构上写 `BeforeCreate`（GORM 看不到提升方法）。
-
-## 代码生成
-
-仓库根 `tools/gen`，每个服务只声明模型；产物进 `internal/query`、`internal/dao`、`internal/repo`、`internal/svc`：
-
-```go
-g := gen.NewGenerator(gen.Config{
-    OutPath:       "./internal/query",
-    ModelPkgPath:  "./internal/model",
-    Mode:          gen.WithDefaultQuery | gen.WithQueryInterface | gen.WithGeneric, // WithGeneric 必开
-    FieldNullable: false,
-})
-g.ApplyBasic(model.Order{})
-g.Execute()
-```
-
-`WithGeneric` 是这层的硬前提：没有它生成不出 `IOrderDo`，`Repo[T, D]` 就没法用。
-生成物只读，业务改动永远写在自己的 `internal/repo`，避免下次 `gen` 覆盖。
-
-## Repo
-
-```go
-type OrderRepo struct{ q *query.Query }
-
-func NewOrderRepo(db *gorm.DB) *OrderRepo { return &OrderRepo{q: query.Use(db)} }
-
-func (r *OrderRepo) repo(ctx context.Context) *xdao.Repo[model.Order, query.IOrderDo] {
-    return xdao.NewRepo(r.q.Order.WithContext(ctx), r.q.Order.ID)
-}
-```
-
-签名是 `Repo[T Base, D gen.IGenericsDo[D, *T]]`，`T` 是**值类型**（`model.Order`），第二个参数按 `*T` 约束。
-所以方法签名统一是 `*T` / `[]*T`，不用到处 `&v`：
-
-```go
-func (r *OrderRepo) FindByNo(ctx context.Context, no string) (*model.Order, error) {
-    return r.repo(ctx).Where(r.q.Order.No.Eq(no)).First()   // 查不到 → nil, nil
-}
-
-func (r *OrderRepo) List(ctx context.Context, page, size *int) (xresp.Page[*model.Order], error) {
-    return r.repo(ctx).Where(r.q.Order.Status.Eq(1)).Page(page, size)
-}
+func (*Order) TableName() string { return "orders" }
 ```
 
 要点：
 
-- `NewRepo` 必须传 DO（`*user` 本身不满足 `IUserDo`：`As(alias)` 签名冲突），所以 Repo 是**请求级**的，每方法取一个，不要塞进单例。
-- `pk` 参数（`q.X.ID`）是给 `FindByID` / `ExistsByID` / `DeleteByID` 用的；`field.Expr` 接口没有 `Eq`，必须存具体的 `field.Int64`。
-- 链式方法都返回新的 `*Repo`，`Reset()` 回到构造时的状态。
+- 主键字段名统一 `Id`，json 输出 `"id"`；雪花基座额外 `json:"id,string"`（64 位超过 JS 的 2^53，Flutter Web 不丢位）。
+- `XdaoBase()` 是标记方法：自己手写一个 `Id int64` 的结构体不满足约束，编译期就挡住。
+- 雪花赋值是 **Create 回调**，所以不要在内嵌结构上写 `BeforeCreate`——GORM 看不见提升方法。
 
-## 全表写守卫
+## 生成物：Session → ChainDao
 
-`Update` / `UpdateSimple` / `Updates` / `UpdateColumn` / `UpdateColumns` / 无实体的 `Delete()` 在**没有任何条件**时直接拒绝，不落到 GORM：
+每张表的 DO 与查询接口由 `gorm.io/gen` 生成（本仓库用 `tools/gen` 统一跑，见 [tools/gen/README](../../tools/gen/README.md)）。
+服务里拿到的是 `dao.Session`，一次请求一个，绑定该请求的 ctx：
 
 ```go
-_, err := r.repo(ctx).Updates(map[string]any{"status": 2})
-// err: xerr.ErrInternal 包裹 xdao.ErrMissingCondition
-errors.Is(err, xdao.ErrMissingCondition) // true
+s := svcCtx.DAO(ctx)                        // 事务里自动落事务，否则走连接池
+r := s.User()                               // *xdao.ChainDao[model.User, query.IUserDo]
+
+u, err := r.FindById(id)                          // 查不到 → nil, nil
+list, err := r.Where(q.User.Status.Eq(1)).Find()  // 条件用 DO 里的类型安全字段
 ```
 
-- `Where` / `Not` / `Or` / `Having` 各 +1 条件计数，`Scopes` 保守 +1；`Unscoped`、`Limit`、`Order` 这些不算条件（它们不构成过滤）。
-- `UpdatesByID` / `DeleteByID` / `DeleteByIDs` 自带主键条件，不受限制。
-- 确实要整表写（数据修复脚本），显式 `Scopes(func(gen.Dao) gen.Dao { return ... })` 或直接拿 `DO()` 走 gen 原生 API——但那就绕过了这层保护，别写进业务代码。
+手工构造（不在服务里时）：
+
+```go
+q := query.Use(db)
+r := xdao.WrapDao(q.User.WithContext(ctx), q.User.Id)   // pk 可省略，默认按 "id" 列推导
+```
+
+为什么必须从 `WithContext` 取 Do：`*user` 上的 `As(alias)` 与 `IUserDo` 要求的 `As(alias) gen.Dao` 签名冲突，
+`*user` 不满足自己的接口值；`WithContext` 返回的正好是接口值。
+
+`ChainDao` 是**请求级**对象（Do 内部是一份 `*gorm.DB` 副本，构造只是结构体拷贝），
+不要塞进单例或缓存，每方法取一个。事务里用 `query.Use(tx)` 重新取 q 再 `WrapDao`。
+
+### 链式与逃生口
+
+```go
+r.Reset()          // 丢掉所有条件，回到构造时
+r.DO()             // 底层 Do：聚合、ToSQL、自定义 Scan 从这里走
+r.PK()             // 主键 column（field.Int64）
+r.ToSQL(func(d D) {...})   // 只打印 SQL，不执行
+```
+
+支持 `Where/Not/Or/Having/Select/Omit/Distinct/Order/Group/Limit/Offset/Join/LeftJoin/RightJoin/Preload/Unscoped/Debug/Session/Clauses/Scopes/Attrs/Assign`，
+每个都返回新的 `*ChainDao`，不修改原对象。
+
+### 常用方法
+
+| 类别 | 方法 |
+| --- | --- |
+| 单条 | `First` / `Take` / `Last` / `FindById(id)` / `FirstOrCreate` / `FirstOrInit` |
+| 多条 | `Find` / `FindIn(ids...)` / `FindInBatch(batchSize, fn)` / `FindInBatches(&list, batchSize, fn)` |
+| 聚合 | `Count` / `Exists` / `ExistsById(id)` / `Pluck(col, dest)` / `Scan(dest)` / `Rows` / `Row` |
+| 分页 | `Page(page, size *int)` |
+| 写 | `Create(...)` / `CreateInBatches` / `Save(...)` / `Update(col,val)` / `UpdateSimple` / `Updates(map)` / `UpdateColumn(s)` / `UpdatesById(id, map)` / `Delete(...)` / `DeleteById(id)` / `DeleteByIDs(ids...)` |
+
+`First/Take/Last/Find` 内部已把 gorm 错误翻成 `xerr`，**查不到返回 `nil, nil`**，要不要变成 `xerr.ErrRecordNotFound` 由业务决定。
 
 ## 分页
 
 ```go
-list, err := xdao.NewRepo(...).Where(...).Page(req.Page, req.Size)  // xresp.Page[*model.Order]
+page, err := r.Where(...).Page(req.Page, req.Size)   // xresp.Page[*model.Order]
+
+page.Page / Size / Total / Pages / List / HasMore
 ```
 
-`PageQuery{Page, Size *int}` 可直接嵌进 `types.XxxReq`，`Args()` 转给 `Page`：
+规则（`page == nil` 表示不分页）：
+
+| 入参 | 行为 |
+| --- | --- |
+| `page == nil` | 查全部：`Size = Total = len(list)`、`Pages = 1`（`total=0` 时为 0） |
+| `page != nil` | 从 1 开始，`page <= 0` 兜底 1 |
+| `size == nil` 或 `<= 0` | 兜底 20 |
+| `size > 100` | 按 100 截断 |
+| 超过末页 | 不报错，返回空 list + 真实 total |
+
+`PageQuery{Page, Size *int}` 可直接嵌进 `types.XxxReq`，`Args()` 透传：
 
 ```go
-page, err := r.List(ctx, q.Args())
+type ListOrderReq struct {
+    xdao.PageQuery
+    Status *int8 `json:"status,optional"`
+}
 ```
 
-规则：两个指针都为 nil = 查全部（`Size = len(list)`、`Pages = 1`）；`page <= 0` 兜底 1，`size <= 0` 兜底 20，`size > 100` 按 100 截断。
+## 全表写守卫
+
+`Update` / `UpdateSimple` / `Updates` / `UpdateColumn` / `UpdateColumns` / 无实体的 `Delete()` 在**没有任何条件**时直接拒绝：
+
+```go
+_, err := r.Updates(map[string]any{"status": 2})
+// err: xerr.ErrInternal(50000) 包着 xdao.ErrMissingCondition
+errors.Is(err, xdao.ErrMissingCondition)  // true
+```
+
+- `Where`/`Not`/`Or`/`Having` 各 +1 条件计数，`Scopes` 保守 +1；`Unscoped`/`Limit`/`Order` 不算条件。
+- `UpdatesById` / `DeleteById` / `DeleteByIDs` 自带主键条件，不受限制。
+- 真要做整表修复，显式 `Scopes(func(gen.Dao) gen.Dao {...})` 或 `DO()` 走原生 API——但别写进业务代码。
 
 ## 错误
 
 ```go
-err = xdao.TranslateGormErr(err)  // ErrRecordNotFound / ErrDuplicatedKey / ErrForeignKeyViolated / ErrInvalidData
+err = xdao.TranslateGormErr(err)
 ```
 
-仓储层内部已经把 gen 返回的 gorm 错误翻成 `xerr`；`First`/`Take`/`Last` 查不到返回 `nil, nil`，翻不翻成 `xerr.ErrRecordNotFound` 交给业务层决定（example 里翻了，让 logic 只判一种错误）。
-
-## op 日志
-
-`Config.OpLog` 打开后，每个读写操作输出一行：
-
-```
-[xdao] op=updates table=orders rows=1 cost=1.2ms
-[xdao] op=find_by_id table=orders rows=0 cost=340µs
-```
-
-`op` 是操作名（`find_by_id` / `page` / `updates_by_id` / `delete` / `count` …），`rows` 是影响行数，失败时追加 `err=`。
-默认关闭，`xdao.SetOpLog(true)` 可在运行时切换。走 `logx` 包级函数，和 go-zero 同一个出口。
+| gorm 错误 | 归一为 |
+| --- | --- |
+| `ErrRecordNotFound` | `xerr.ErrRecordNotFound`（30001 / 200） |
+| `ErrDuplicatedKey` | `xerr.ErrConflict`（30002 / 200） |
+| `ErrForeignKeyViolated` | `xerr.ErrConflict` |
+| `ErrInvalidData` / `ErrInvalidValue` | `xerr.ErrParamInvalid`（10001 / 400） |
+| 其它 | `xerr.ErrInternal`（50000 / 500，原因留在 cause） |
+| 已是 `*xerr.Error` | 原样返回，不再包一层 |
 
 ## 事务
 
 ```go
 err := xdao.Tx(ctx, db, func(tx *gorm.DB) error {
-    q := query.Use(tx)                     // 事务内重新取 query
-    if err := q.Order.WithContext(ctx).Create(&o); err != nil { return err }
-    return xdao.NewRepo(q.Stock.WithContext(ctx), q.Stock.ID).
-        UpdatesByID(pid, map[string]any{"count": gorm.Expr("count - 1")})
+    q := query.Use(tx)                                   // 事务内重新取 query
+    return xdao.WrapDao(q.Stock.WithContext(ctx), q.Stock.Id).
+        UpdatesById(pid, map[string]any{"count": gorm.Expr("count - 1")})
 })
 ```
 
-`Tx` 只做 Begin/Commit/Rollback，Repo 不绑定事务——传 `tx` 进 `query.Use` 即可，避免两套连接语义。
+`Tx` 只做 Begin/Commit/Rollback。在服务里更推荐 `svcCtx.Transaction`：它把事务塞进 ctx，
+回调里的 `DAO(ctx)` / `XxxRepo(ctx)` 自动落同一事务，且嵌套调用直接复用外层（不开 savepoint）。
 
 ## 日志
 
-慢 SQL 走 `logx.Slowf`，错误走 `logx.Errorf`，和 go-zero 的日志同一个出口、同一个 requestId。
+两套，都走 `logx`，和 HTTP 访问日志同一个 requestId：
 
+| 日志 | 开关 | 输出 |
+| --- | --- | --- |
+| SQL 日志 | `LogLevel` / `SlowThreshold` | `[GORM] SELECT ... \| rows=0 \| cost=340µs`，超过阈值走 `Slowf` |
+| op 日志 | `Config.OpLog` 或 `xdao.SetOpLog(true)` | `[xdao] op=updates_by_id table=orders rows=1 cost=1.2ms` |
 
-## 生成器: 仓库根 `tools/gen`（全局一份）
+`op` 是操作名（`find_by_id` / `page` / `updates_by_id` / `delete` / `count`…），失败时追加 `err=`。
 
-服务里不再放 `cmd/gen/main.go`。生成器扫 `apps/*/*/internal/model` 下导出的 struct，
-在模块目录里起一个以 `_` 开头的临时 main（go 工具链忽略，不污染 `./...`），
-把模型零值交给 `xgen.Run`，一次产出四份代码：
-
-| 产物 | 内容 |
-| --- | --- |
-| `internal/query` | gorm/gen 的 DO、`IUserDo`、`query.Q` |
-| `internal/dao/session_gen.go` | `dao.Session`（一次请求一个）+ 每表 CRUD 透传（`User()/UserFindById/...`） |
-| `internal/repo/repo_gen.go` | 每表 `Repo`：缓存 / DB / 远程三源编排，`FindById/UpdatesById/DeleteById` |
-| `internal/svc/repo_gen.go` | `ServiceContext.UserRepo(ctx)` 等访问器 |
+## 测试
 
 ```bash
-make gen                       # 全仓
-go run ./tools/gen             # 同上
-go run ./tools/gen ./apps/order/api   # 只生成一个服务
+cd pkg/xdao && go test -cover ./...
 ```
 
-加一张表：在 `internal/model` 里加 struct → 回仓库根跑 `make gen`。
-主键认 `gorm:"primaryKey"`，其次字段名忽略大小写等于 `id`；`autoIncrement:false` 视为雪花主键，
-生成的 `Create` 会自动 `xid.NextInt64()` 补号。
+单测覆盖纯逻辑：空 DSN 校验、`TranslateGormErr` 全分支、日志级别解析、SQL 单行化、默认值兜底。
+
+`ChainDao` 的行为需要 `gorm/gen` 生成的 DO 类型与真实 MySQL，pkg 内造不出这个类型，
+所以由服务的集成测试覆盖（`apps/user/api/user-api_test.go`，DSN 为占位值时自动跳过）。
