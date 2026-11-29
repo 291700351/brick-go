@@ -41,7 +41,9 @@ func main() {
 		targets = discovered
 	}
 	if len(targets) == 0 {
-		log.Fatal("没有找到带 internal/model 的服务模块")
+		// 刚派生出来的项目还没有服务，这时不该算失败：建完服务再跑一次就行
+		log.Println("没有找到带 internal/model 的服务模块，跳过（新建服务后重跑 make gen）")
+		return
 	}
 
 	for _, target := range targets {
@@ -54,6 +56,10 @@ func main() {
 // discover 找 apps/<svc>/<kind> 这种"模块根 + internal/model"的服务目录。
 func discover(root string) ([]string, error) {
 	var dirs []string
+	if _, err := os.Stat(root); os.IsNotExist(err) {
+		// 没有 apps/ 目录（例如派生时删掉了示例）不是错误，只是没有服务
+		return nil, nil
+	}
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err

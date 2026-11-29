@@ -18,13 +18,13 @@ go-zero + gorm/gen 的 API 服务基座。把"每次开新项目都要重写一�
 | `template/` | goctl 模板。`template/api` 是 api 服务全套，另有 `model/mongo/rpc/gateway/kube` |
 | `tools/gen/` | 仓库级代码生成器（唯一入口，服务里不放 `cmd/gen`） |
 | `files/apis/` | `.api` 定义 |
-| `script/` | `new-api.sh`（新建服务）、`release.sh`（给 `pkg` 打 tag） |
+| `script/` | `new-project.sh`（派生成新项目）、`new-api.sh`（新建服务）、`release.sh`（给 `pkg` 打 tag） |
 | `go.work` | 工作区：把 apps 与 pkg 串起来，本地改动互相可见，**必须提交** |
 
 ## 快速开始
 
 ```bash
-git clone https://github.com/291700351/brick-go.git && cd brick
+git clone https://github.com/291700351/brick-go.git && cd brick-go
 
 make all       # 逐个模块 build + vet
 make test      # 逐个模块 go test
@@ -35,6 +35,63 @@ make example   # 起示例服务（先改 apps/user/api/etc/user-api.yaml 的 DB
 Go 版本以 `go.work` 为准（当前 `1.27.3`），首次构建会自动拉 toolchain；`GOPROXY=https://goproxy.cn,direct` 可加速。
 
 命令都写在 `Makefile` 里，`make help` 有清单。模块清单是 `find . -name go.mod` 自动发现的，**新服务不用改 Makefile**。
+
+## 派生一个新项目（当脚手架用）
+
+这个仓库两种用法：**就地改**（clone 下来直接在上面写业务），或者**当模板派生成新项目**。
+派生用一条命令，`pkg/`、`template/`、`tools/gen`、`Makefile`、`script/` 全部带过去，只把 module 前缀换掉：
+
+```bash
+./script/new-project.sh ~/Projects/myapp github.com/you/myapp
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `<target-dir>` | 目标目录，必须不存在或为空（不覆盖已有项目） |
+| `<new-module-prefix>` | 你新仓库的 module 前缀，例如 `github.com/you/myapp`；`pkg/xerr` 会变成 `github.com/you/myapp/pkg/xerr` |
+| `--drop-example` | 删掉 `apps/` 示例服务并从 `go.work` 摘掉；想一开始就干净选它 |
+| `--git` | 顺手 `git init` + 首次提交 |
+
+脚本做的事：整仓复制（排除 `.git`、`bin`、`_gentmp`） → 把 49 处 `github.com/icelee/brick_server` 换成你的前缀
+（`go.mod` 的 module/require、各包 import、`template/*.tpl` 里的 `projectPkg`、`tools/gen` 的 import、文档示例）→ 可选删示例 → 可选 `git init`。
+`replace ../xctx` 这类相对路径不用动，`go.work` 也不用动。
+
+派生后先跑一遍，确认链路是通的：
+
+```bash
+cd ~/Projects/myapp
+make all          # 全模块 build + vet
+make test         # 全模块 go test
+make gen          # 有 apps 示例时会生成；没有服务会提示跳过，不算失败
+```
+
+然后建业务服务（顺序别错：scaffold 之后**必须先写 model**，否则 `dao`/`query` 不会生成、`svc` 编译不过）：
+
+```bash
+./script/new-api.sh files/apis/order.api apps/order/api     # 1. scaffold
+vi apps/order/api/internal/model/order.go                   # 2. 写模型
+make gen                                                    # 3. 生成 query/dao/repo/svc
+make all                                                    # 4. 编译
+```
+
+### 发布到 GitHub
+
+```bash
+git remote add origin git@github.com:you/myapp.git
+git push -u origin master
+git push origin --tags          # pkg 的 tag 要跟着走，否则外部 go get 找不到版本
+```
+
+仓库内开发靠 `go.work` + `replace`，**不打 tag也能编**；但别的项目 `go get 你的仓库/pkg/xdao` 就要求有
+`pkg/xdao/v0.1.0` 这种 tag。派生时 module 路径变了，旧 tag 不能复用，要在新仓库重打：
+
+```bash
+for n in xctx xdao xerr xhttp xid xjwt xresp xvalidator; do ./script/release.sh pkg/$n v0.1.0; done
+git push origin --tags
+```
+
+想让别人一键复制整个脚手架：GitHub 仓库 Settings → 勾 **Template repository**，
+之后新建仓库时选 "Use this template"，比手工 clone + 删 `.git` 干净。
 
 ## 分层
 
@@ -214,6 +271,7 @@ go get github.com/icelee/brick_server/pkg/xdao@v0.1.0
 | 重新生成后 handler 没变 | goctl 对已存在文件是 `exists, ignored generation`，删掉目标文件再生成，或先 scaffold 到临时目录再拷 |
 | 示例服务起不来 | `etc/user-api.yaml` 的 `DB.Dsn` 还是 `CHANGE_ME`，改成真实 MySQL |
 | 改了 model 但 dao 没更新 | 忘了 `make gen`；生成器只认 `apps/*/*/internal/model` 下的导出 struct |
+| `make gen` 说「没有找到带 internal/model 的服务」 | 服务刚 scaffold、还没写 model；`internal/dao` 与 `internal/query` 是生成的，没有模型就不会生成，`svc` 也就编译不过 |
 
 ## 测试
 
