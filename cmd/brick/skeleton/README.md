@@ -100,9 +100,21 @@ brick completion fish > ~/.config/fish/completions/brick.fish
 服务 `go.mod` 里出现的就是 brick 基础库的版本号；`make tidy` 逐个模块 tidy
 （显式 `GOWORK=off`，因为 `go mod tidy` 不认 workspace）。
 
-国内网络建议：
+国内网络建议（`goproxy.cn` 对刚发布的版本经常还没索引，阿里云镜像能立刻拿到）：
 
 ```bash
-go env -w GOPROXY=https://goproxy.cn
-go env -w GOSUMDB=off
+go env -w GOPROXY=https://mirrors.aliyun.com/goproxy,https://goproxy.cn,direct
+go env -w GONOSUMDB=github.com/291700351/*
 ```
+
+`GONOSUMDB` 只跳过自家 brick 包的校验和（新 tag 还没进 sum.golang.org），其它依赖照常校验。
+
+如果 `make tidy` 报 `no matching versions for query "latest"`、或者 `xctx` 被解析回 `v0.1.1`
+（旧 module path），跑一次：
+
+```bash
+brick deps
+```
+
+它会扫出各服务实际 import 的 brick 包、摘掉旧的 require、按识别到的版本重新 `go get` 并 tidy。
+`brick api` / `brick rpc` 生成服务时也会直接把版本写进 `go.mod`，不会留 `@latest` 查询。

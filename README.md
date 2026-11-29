@@ -117,8 +117,40 @@ brick gen -root .                # 服务不在 apps/ 下
 ```
 
 生成逻辑本身在 `pkg/xgen`（已发布）：CLI 只负责找服务、写一个临时 main、`go run` 它。
-服务 `go.mod` 里没有 `pkg/xgen` 时，`brick gen` 会自动 `go get .../pkg/xgen@latest`，
+服务 `go.mod` 里没有 `pkg/xgen` 时，`brick gen` 按下面的规则**自动识别版本**再 `go get`，
 所以新项目不需要复制生成器，也不需要 `cmd/gen/main.go`。
+
+### pkg 版本是怎么定的（不用 @latest）
+
+`@latest` 对新打 tag 的仓库不可靠：代理的 latest 索引和 sum.golang.org 往往还没收录，
+`go mod tidy` 会直接报 `no matching versions for query "latest"` 或者 sumdb 404。
+所以 CLI 一律先解析出**具体版本号**，再写进 `go.mod`：
+
+1. 请求代理的 `/<module>/@v/list`，取最大的正式版本（不走 sumdb，最快看到新 tag）
+2. 拿不到就退到 `go list -m -versions`
+3. 还拿不到就用 CLI 内置的 `pkgFallback`（`cmd/brick/deps.go`），离线也能定版本
+
+代理链路上会自动补一个阿里云镜像 `https://mirrors.aliyun.com/goproxy`（插在 `direct` 之前）：
+`goproxy.cn` / `goproxy.io` 对刚推上去的新仓库经常返回
+`not found: ... git ls-remote ... failed`（是代理自己连不上 GitHub），阿里云镜像通常能立刻拿到。
+`GOPROXY=off` 时不会加镜像。
+
+生成服务时（`brick api` / `brick rpc`）还会把用到的 `pkg/*` 以显式版本写进服务 `go.mod`，
+之后 `go mod tidy` 就不会再对这些模块发 `@latest` 查询。tidy 里同时带
+`GONOSUMDB=github.com/291700351/*`，只跳过自家模块的 sumdb 校验（其它模块照常）。
+
+### brick deps：修已有项目的依赖
+
+老项目如果已经踩过 `no matching versions for query "latest"`、回退到 `v0.1.1`（旧 module path）这类问题：
+
+```bash
+brick deps                 # 扫描 apps 下每个服务模块
+brick deps -root services  # 换根目录
+```
+
+它做三件事：扫 `.go` 文件找出实际 import 的 `pkg/<名>`（没用到的不碰）→ 先 `go mod edit -droprequire`
+摘掉旧 require（包括 `icelee` 前缀的历史条目，留着它们 `go get` 任何一包都会解析失败）→
+按识别到的版本 `go get` 并 `tidy`。跑完 `go list -m all | grep brick-go` 应该全是新版本。
 
 ### brick rpc：协议契约 + rpc 服务
 
@@ -421,6 +453,8 @@ go get github.com/291700351/brick-go/pkg/xdao@v0.1.0
 | 示例服务起不来 | `etc/user-api.yaml` 的 `DB.Dsn` 还是 `CHANGE_ME`，改成真实 MySQL |
 | 改了 model 但 dao 没更新 | 忘了 `make gen`；生成器只认 `apps/*/*/internal/model` 下的导出 struct |
 | `make gen` 说「没有找到带 internal/model 的服务」 | 服务刚 scaffold、还没写 model；`internal/dao` 与 `internal/query` 是生成的，没有模型就不会生成，`svc` 也就编译不过 |
+| `no matching versions for query "latest"` / sumdb 404 | 代理没索引新 tag，或 `sum.golang.org` 还没收录。跑 `brick deps`（会补阿里云镜像 + 只跳过自家模块的 sumdb），或手动 `GOPROXY=https://mirrors.aliyun.com/goproxy,direct GONOSUMDB='github.com/291700351/*' go mod tidy` |
+| `pkg/xctx@v0.1.1 ... declares its path as github.com/icelee/...` | 用了改名前的旧 tag：`brick deps` 会先摘掉旧 require 再按新版本装；手工修就是 `go mod edit -droprequire` 后重新 `go get` |
 
 ## 测试
 

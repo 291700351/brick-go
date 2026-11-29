@@ -96,7 +96,10 @@ func runAPI(args []string) error {
 	}
 
 	if !*noTidy {
-		fmt.Fprintln(os.Stderr, "3/3 go mod tidy（把模板里的 brick pkg / go-zero / gorm 拉下来）")
+		fmt.Fprintln(os.Stderr, "3/3 钉住 pkg 依赖版本 + go mod tidy（把 go-zero / gorm / brick pkg 拉下来）")
+		if err := ensureRequires(serviceDir, apiPkgModules); err != nil {
+			fmt.Fprintf(os.Stderr, "警告: 写依赖版本失败: %v\n", err)
+		}
 		if err := tidy(serviceDir); err != nil {
 			fmt.Fprintf(os.Stderr, "警告: tidy 失败（网络/代理？tidy 不认 workspace）: %v\n", err)
 		}

@@ -170,7 +170,10 @@ func runRPC(args []string) error {
 
 	// 5. 拉依赖
 	if !opts.noTidy {
-		fmt.Fprintln(os.Stderr, "5/5 go mod tidy（契约 → rpc）")
+		fmt.Fprintln(os.Stderr, "5/5 钉住 pkg 依赖版本 + go mod tidy（契约 → rpc）")
+		if err := ensureRequires(rpcDir, rpcPkgModules); err != nil {
+			fmt.Fprintf(os.Stderr, "警告: 写依赖版本失败: %v\n", err)
+		}
 		if err := tidy(contractDir); err != nil {
 			fmt.Fprintf(os.Stderr, "警告: contract tidy 失败（网络/代理？）: %v\n", err)
 		}
@@ -277,7 +280,9 @@ func wireGoMod(rpcDir, contractMod, rel string) error {
 func tidy(dir string) error {
 	cmd := exec.Command("go", "mod", "tidy")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOWORK=off")
+	// GONOSUMDB：pkg/* 的 tag 是新打的，sum.golang.org 还没收录，
+	// 开着校验会 404；只对我们自己的 module 前缀跳过，其它照常校验。
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GONOSUMDB="+pkgSumDBPattern, "GOPROXY="+depsGoProxy())
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	return cmd.Run()
 }
