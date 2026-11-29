@@ -16,6 +16,9 @@ import (
 	"{{.projectPkg}}/internal/query"
 
 	"github.com/icelee/brick_server/pkg/xdao"
+	"github.com/icelee/brick_server/pkg/xhttp"
+	"github.com/icelee/brick_server/pkg/xjwt"
+	"github.com/zeromicro/go-zero/rest"
 	"gorm.io/gorm"
 )
 
@@ -24,6 +27,11 @@ import (
 type ServiceContext struct {
 	Config {{.config}}
 	{{.middleware}}
+
+	// JWTAuth 校验 Authorization 头，并把 userId / role 写进 ctx：
+	// logic 里 xctx.UserID(l.ctx)、xctx.Role(l.ctx) 直接取，不用再解一遍 token。
+	// 只有 api 里声明 jwt: JwtAuth 的路由组会挂它。
+	JWTAuth rest.Middleware
 
 	db    *gorm.DB     // 事务入口，不对外
 	query *query.Query // 连接池入口，不对外
@@ -42,9 +50,15 @@ func NewServiceContext(c {{.config}}) *ServiceContext {
 		OpLog: strings.EqualFold(c.DB.LogLevel, "debug"),
 	})
 
+	jwtManager := xjwt.NewManager(xjwt.Config{
+		Secret: c.JwtAuth.AccessSecret,
+		Expire: int64(time.Duration(c.JwtAuth.AccessExpire) * time.Second),
+	})
+
 	return &ServiceContext{
 		Config: c,
 		{{.middlewareAssignment}}
+		JWTAuth: xhttp.JWTAuth(jwtManager, xhttp.ClaimsToCtx),
 		db:     db,
 		query:  query.Use(db),
 	}

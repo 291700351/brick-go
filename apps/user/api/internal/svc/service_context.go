@@ -16,6 +16,9 @@ import (
 	"api/internal/query"
 
 	"github.com/icelee/brick_server/pkg/xdao"
+	"github.com/icelee/brick_server/pkg/xhttp"
+	"github.com/icelee/brick_server/pkg/xjwt"
+	"github.com/zeromicro/go-zero/rest"
 	"gorm.io/gorm"
 )
 
@@ -23,6 +26,10 @@ import (
 // 请求级的东西（dao、repo、事务）一律按 ctx 现取，不落到字段上——字段缓存会串请求。
 type ServiceContext struct {
 	Config config.Config
+
+	// JWTAuth 校验 Authorization 头，并把 userId / role 写进 ctx：
+	// logic 里 xctx.UserID(l.ctx)、xctx.Role(l.ctx) 直接取。
+	JWTAuth rest.Middleware
 
 	db    *gorm.DB     // 事务入口，不对外
 	query *query.Query // 连接池入口，不对外
@@ -41,8 +48,15 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		OpLog: strings.EqualFold(c.DB.LogLevel, "debug"),
 	})
 
+	jwtManager := xjwt.NewManager(xjwt.Config{
+		Secret: c.JwtAuth.AccessSecret,
+		Expire: int64(time.Duration(c.JwtAuth.AccessExpire) * time.Second),
+	})
+
 	return &ServiceContext{
 		Config: c,
+
+		JWTAuth: xhttp.JWTAuth(jwtManager, xhttp.ClaimsToCtx),
 
 		db:    db,
 		query: query.Use(db),

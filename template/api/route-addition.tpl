@@ -1,4 +1,3 @@
-
 	server.AddRoutes(
-		{{.routes}} {{.jwt}}{{.signature}} {{.prefix}} {{.timeout}} {{.maxBytes}} {{.sse}}
+		{{if .jwt}}jwtRoutes(serverCtx, {{end}}{{.routes}}{{if .jwt}}),{{end}} {{.signature}} {{.prefix}} {{.timeout}} {{.maxBytes}} {{.sse}}
 	)

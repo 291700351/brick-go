@@ -7,9 +7,10 @@ import "github.com/zeromicro/go-zero/rest"
 
 type Config struct {
 	rest.RestConf
+	// token 由 pkg/xjwt 签发、pkg/xhttp.JWTAuth 校验；AccessSecret 留空则挂 JWT 的路由一律 401。
 	JwtAuth struct {
-		AccessSecret string
-		AccessExpire int64
+		AccessSecret string `json:",optional"`
+		AccessExpire int64  `json:",default=86400"`
 	}
 
 	// DB 直接映射 xdao.Config，字段名保持一一对应，减少一层转换。

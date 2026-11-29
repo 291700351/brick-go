@@ -2,7 +2,7 @@
 MODULES := $(shell find . -name go.mod -not -path './.git/*' -not -path './goctl/*' \
 	| xargs -n1 dirname | sed 's|^\./||' | sort)
 
-.PHONY: help all build vet fmt tidy test gen example clean
+.PHONY: help all build vet fmt tidy test gen example cli clean
 
 help:
 	@echo "make all      # 所有模块 build + vet"
@@ -12,6 +12,7 @@ help:
 	@echo "make tidy     # 逐个模块 go mod tidy"
 	@echo "make gen      # 仓库根 tools/gen：扫描各服务 model，生成 dao / repo / svc"
 	@echo "make example  # 起 apps/user/api（需 MySQL）"
+	@echo "make cli      # 构建 cmd/brick（脚手架 CLI）到 bin/brick"
 	@echo "make release m=pkg/xerr v=v0.1.1   # 打子模块 tag"
 
 all: build vet
@@ -26,8 +27,12 @@ fmt:
 	@gofmt -w $$(find . -name '*.go' -not -path './.git/*')
 	@echo "gofmt done"
 
+# go mod tidy 只认当前模块，不看 go.work：对 apps 跑会把它 import 的 pkg/* 当成公网模块去解析
+# （报 "could not read Username for github.com"）。apps 的依赖由 workspace 提供，跳过即可。
 tidy:
-	@set -e; for d in $(MODULES); do printf "tidy  %-18s" $$d; ( cd $$d && go mod tidy ) && echo " ok"; done
+	@set -e; for d in $(MODULES); do case "$$d" in apps/*) continue;; esac; \
+		printf "tidy  %-18s" $$d; ( cd $$d && go mod tidy ) && echo " ok"; done
+	@echo "apps/* 跳过：go mod tidy 不支持 workspace，无谓地去公网找 pkg/*"
 
 test:
 	@set -e; for d in $(MODULES); do ( cd $$d && go test ./... ); done
@@ -37,6 +42,10 @@ gen:
 
 example:
 	cd apps/user/api && go run . -f etc/user-api.yaml
+
+cli:
+	@cd cmd/brick && go build -o ../../bin/brick .
+	@echo "built bin/brick: brick new ~/Projects/myapp github.com/you/myapp"
 
 clean:
 	@rm -rf apps/user/api/bin

@@ -3,7 +3,7 @@ module github.com/icelee/brick_server/pkg/xhttp
 go 1.27.3
 
 require (
-	github.com/icelee/brick_server/pkg/xctx v0.1.0
+	github.com/icelee/brick_server/pkg/xctx v0.1.1
 	github.com/icelee/brick_server/pkg/xerr v0.1.0
 	github.com/icelee/brick_server/pkg/xjwt v0.1.0
 	github.com/icelee/brick_server/pkg/xresp v0.1.0
@@ -43,9 +43,9 @@ require (
 	go.opentelemetry.io/otel/trace v1.19.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.0.0 // indirect
 	go.uber.org/automaxprocs v1.5.3 // indirect
-	golang.org/x/net v0.34.0 // indirect
-	golang.org/x/sys v0.30.0 // indirect
-	golang.org/x/text v0.22.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20240318140521-94a12d6c2237 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20240318140521-94a12d6c2237 // indirect
 	google.golang.org/grpc v1.64.0 // indirect

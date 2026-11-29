@@ -2,6 +2,7 @@ go 1.27.3
 
 use (
 	./apps/user/api
+	./cmd/brick
 	./pkg/xctx
 	./pkg/xdao
 	./pkg/xerr

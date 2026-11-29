@@ -74,22 +74,40 @@ server.Use(xhttp.AccessLog(
 
 ## JWTAuth
 
+校验 `Authorization`（认 `Bearer xxx`，也认裸 token）。通过后把 claims 交给 `claimsDo`，
+**它返回的 ctx 会传给下游 handler**——这是把 userId / role 带到 logic 的唯一正确姿势。
+
 ```go
-jwtManager := xjwt.NewManager(xjwt.Config{Secret: c.JwtAuth.Secret, Expire: c.JwtAuth.Expire})
+// 服务里（模板 context.tpl 已自动生成这一段）
+jwtManager := xjwt.NewManager(xjwt.Config{
+    Secret: c.JwtAuth.AccessSecret,
+    Expire: int64(time.Duration(c.JwtAuth.AccessExpire) * time.Second),
+})
+svcCtx.JWTAuth = xhttp.JWTAuth(jwtManager, xhttp.ClaimsToCtx)
+
+// 路由：模板对声明了 jwt: JwtAuth 的 group 生成 jwtRoutes(serverCtx, routes...)
 server.AddRoutes(
-    rest.WithMiddlewares(
-        []rest.Middleware{xhttp.JWTAuth(jwtManager, func(ctx context.Context, claims *xjwt.Claims) {
-            // 校验通过后的副作用：审计、埋点、打日志
-        })},
-        protected...,
-    ),
+    rest.WithMiddlewares([]rest.Middleware{svcCtx.JWTAuth}, routes...),
     rest.WithPrefix("/api/v1"),
 )
 ```
 
-- 解析失败 → `xresp.Fail(w, r, err)`，xjwt 已把错误包成 `xerr.ErrUnauthorized`（401 / 20001）。
-- `claimsDo` 是**旁路回调**，它拿到的 ctx 不会传给下一个 handler。想把用户信息带到 logic，
-  自己在 `claimsDo` 里做业务侧缓存，或在 logic 里用 `xhttp` 之外的方式解析一次；不要期待"写进 ctx 就自动生效"。
+logic 里直接取，不用再解一遍 token：
+
+```go
+uid := xctx.UserID(l.ctx)   // 0 = 未登录
+role := xctx.Role(l.ctx)
+```
+
+| 情况 | 行为 |
+| --- | --- |
+| `claimsDo` 返回 nil | 按"没改动"处理，用原 ctx 继续，不 panic |
+| `claimsDo` 传 nil | 只校验不注入（不需要用户上下文的路由） |
+| 要塞更多东西（租户、权限位） | 自己写同形状的函数 `func(ctx, *Claims) context.Context` |
+| token 无效 | `xresp.Fail(w, r, err)`，xjwt 已包成 `xerr.ErrUnauthorized`（401 / 20001） |
+
+> 不要混用 go-zero 的 `rest.WithJwt`：它只校验签名，claims 进不了下游 ctx，logic 只能把 token 再解一次。
+> 本仓库的模板已经改成 `jwtRoutes` 包一层 `xhttp.JWTAuth`，示例服务也按这个链路。
 
 ## CORS
 

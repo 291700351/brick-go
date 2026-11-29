@@ -28,9 +28,8 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		},
 		rest.WithPrefix("/api/v1"),
 	)
-
 	server.AddRoutes(
-		[]rest.Route{
+		jwtRoutes(serverCtx, []rest.Route{
 			{
 				Method:  http.MethodGet,
 				Path:    "/user/info",
@@ -41,8 +40,13 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 				Path:    "/user/info",
 				Handler: user.UpdateUserHandler(serverCtx),
 			},
-		},
-		rest.WithJwt(serverCtx.Config.JwtAuth.AccessSecret),
+		}),
 		rest.WithPrefix("/api/v1"),
 	)
+}
+
+// jwtRoutes 给声明了 jwt 的路由组套上服务端 JWT 中间件：校验 token，
+// 并把 userId / role 写进 ctx，logic 里用 xctx.UserID / xctx.Role 取。
+func jwtRoutes(serverCtx *svc.ServiceContext, routes []rest.Route) []rest.Route {
+	return rest.WithMiddlewares([]rest.Middleware{serverCtx.JWTAuth}, routes...)
 }

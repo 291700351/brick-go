@@ -19,6 +19,9 @@ coverage.xml
 *.coverprofile
 profile.cov
 
+# make cli 的产物
+/bin/
+
 # Dependency directories (remove the comment below to include it)
 # vendor/
 

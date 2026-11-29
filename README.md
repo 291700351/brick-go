@@ -18,7 +18,8 @@ go-zero + gorm/gen 的 API 服务基座。把"每次开新项目都要重写一�
 | `template/` | goctl 模板。`template/api` 是 api 服务全套，另有 `model/mongo/rpc/gateway/kube` |
 | `tools/gen/` | 仓库级代码生成器（唯一入口，服务里不放 `cmd/gen`） |
 | `files/apis/` | `.api` 定义 |
-| `script/` | `new-project.sh`（派生成新项目）、`new-api.sh`（新建服务）、`release.sh`（给 `pkg` 打 tag） |
+| `cmd/brick/` | 脚手架 CLI：`brick new` 建新项目（内嵌整份脚手架，见下文） |
+| `script/` | `new-api.sh`（新建服务）、`release.sh`（给子模块打 tag） |
 | `go.work` | 工作区：把 apps 与 pkg 串起来，本地改动互相可见，**必须提交** |
 
 ## 快速开始
@@ -36,36 +37,40 @@ Go 版本以 `go.work` 为准（当前 `1.27.3`），首次构建会自动拉 to
 
 命令都写在 `Makefile` 里，`make help` 有清单。模块清单是 `find . -name go.mod` 自动发现的，**新服务不用改 Makefile**。
 
-## 派生一个新项目（当脚手架用）
+## 用 CLI 创建新项目
 
-这个仓库两种用法：**就地改**（clone 下来直接在上面写业务），或者**当模板派生成新项目**。
-派生用一条命令，`pkg/`、`template/`、`tools/gen`、`Makefile`、`script/` 全部带过去，只把 module 前缀换掉：
+仓库带一个可执行程序 `cmd/brick`，它的二进制里**内嵌了整份脚手架**（`pkg/` 的 8 个基础库、`template/` 的 goctl 模板、
+`tools/gen` 生成器、`Makefile`、`script/`、`go.work`）。装一次，之后建项目**不用 clone 本仓库、不用 GitHub 模板功能、也不联网**。
 
 ```bash
-./script/new-project.sh ~/Projects/myapp github.com/you/myapp
+go install github.com/291700351/brick-go/cmd/brick@latest    # 需要 cmd/brick 打过 tag
+# 或者在仓库里：make cli，然后 ./bin/brick new ...
+
+brick new ~/Projects/myapp github.com/you/myapp
 ```
 
-| 参数 | 说明 |
+| 参数 / 选项 | 说明 |
 | --- | --- |
-| `<target-dir>` | 目标目录，必须不存在或为空（不覆盖已有项目） |
-| `<new-module-prefix>` | 你新仓库的 module 前缀，例如 `github.com/you/myapp`；`pkg/xerr` 会变成 `github.com/you/myapp/pkg/xerr` |
-| `--drop-example` | 删掉 `apps/` 示例服务并从 `go.work` 摘掉；想一开始就干净选它 |
-| `--git` | 顺手 `git init` + 首次提交 |
+| `<目标目录>` | 必须不存在、为空，或显式加 `--force`；绝不默认覆盖已有项目 |
+| `<module 前缀>` | 新仓库的 module 前缀，`pkg/xerr` 会变成 `<前缀>/pkg/xerr` |
+| `-e, --drop-example` | 不带 `apps/` 示例服务，并从 `go.work` 摘掉，适合从零开始 |
+| `-g, --git` | 顺手 `git init` + 首次提交 |
+| `-f, --force` | 目标目录非空也写入（会覆盖同名文件） |
+| `--from <目录>` | 不从内嵌脚手架解压，改用本地仓库目录（改脚手架时自测用） |
 
-脚本做的事：整仓复制（排除 `.git`、`bin`、`_gentmp`） → 把 49 处 `github.com/icelee/brick_server` 换成你的前缀
-（`go.mod` 的 module/require、各包 import、`template/*.tpl` 里的 `projectPkg`、`tools/gen` 的 import、文档示例）→ 可选删示例 → 可选 `git init`。
-`replace ../xctx` 这类相对路径不用动，`go.work` 也不用动。
+它做的事：解压内嵌脚手架 → 从 `pkg/xerr/go.mod` 反推旧 module 前缀、在全部文本文件里换成你的前缀 → 可选删示例 → 可选 `git init`。
+`replace ../xctx` 这类相对路径不用动；`cmd/brick` 自己不会被打进脚手架（打包时连 `go.work` 里的 use 行一起剔除）。
 
-派生后先跑一遍，确认链路是通的：
+派生完先确认链路：
 
 ```bash
 cd ~/Projects/myapp
-make all          # 全模块 build + vet
-make test         # 全模块 go test
-make gen          # 有 apps 示例时会生成；没有服务会提示跳过，不算失败
+make all      # 全模块 build + vet
+make test     # 全模块 go test
+make gen      # 有服务就生成，没有服务会提示跳过（不算失败）
 ```
 
-然后建业务服务（顺序别错：scaffold 之后**必须先写 model**，否则 `dao`/`query` 不会生成、`svc` 编译不过）：
+建业务服务的顺序别错——`internal/dao`、`internal/query` 是生成物，没有模型就没有它们，`svc` 也就编译不过：
 
 ```bash
 ./script/new-api.sh files/apis/order.api apps/order/api     # 1. scaffold
@@ -74,24 +79,33 @@ make gen                                                    # 3. 生成 query/da
 make all                                                    # 4. 编译
 ```
 
+### 改了脚手架要重新打包
+
+CLI 内嵌的是编译期生成的 `cmd/brick/scaffold.tar.gz`。改了 `pkg/`、`template/`、`tools/gen` 之后必须重打，
+否则 `brick new` 建出来的还是旧内容：
+
+```bash
+cd cmd/brick && go generate ./...     # 等价 go run ./internal/pack -out scaffold.tar.gz
+```
+
 ### 发布到 GitHub
 
 ```bash
 git remote add origin git@github.com:you/myapp.git
 git push -u origin master
-git push origin --tags          # pkg 的 tag 要跟着走，否则外部 go get 找不到版本
-```
-
-仓库内开发靠 `go.work` + `replace`，**不打 tag也能编**；但别的项目 `go get 你的仓库/pkg/xdao` 就要求有
-`pkg/xdao/v0.1.0` 这种 tag。派生时 module 路径变了，旧 tag 不能复用，要在新仓库重打：
-
-```bash
-for n in xctx xdao xerr xhttp xid xjwt xresp xvalidator; do ./script/release.sh pkg/$n v0.1.0; done
 git push origin --tags
 ```
 
-想让别人一键复制整个脚手架：GitHub 仓库 Settings → 勾 **Template repository**，
-之后新建仓库时选 "Use this template"，比手工 clone + 删 `.git` 干净。
+仓库内开发靠 `go.work` + `replace`，不打 tag 也能编；但别的项目 `go get 你的仓库/pkg/xdao` 要求存在
+`pkg/xdao/v0.1.0` 这类 tag，`go install .../cmd/brick@latest` 要求存在 `cmd/brick/v0.1.0`。派生时 module 路径变了，
+旧 tag 不能复用，要在新仓库重打：
+
+```bash
+for m in pkg/xctx pkg/xdao pkg/xerr pkg/xhttp pkg/xid pkg/xjwt pkg/xresp pkg/xvalidator cmd/brick; do
+	./script/release.sh $m v0.1.0
+done
+git push origin --tags
+```
 
 ## 分层
 
@@ -121,6 +135,20 @@ err := svcCtx.Transaction(ctx, func(ctx context.Context) error {
     return err
 })
 ```
+
+### 登录态
+
+api 文件里给路由组声明 `jwt: JwtAuth`，模板会生成 `jwtRoutes(serverCtx, routes...)`，把 `svcCtx.JWTAuth`
+挂到这组路由上；`JWTAuth` 由 `xhttp.JWTAuth(manager, xhttp.ClaimsToCtx)` 构造：校验 token → 把 userId / role 写进 ctx。
+
+logic 里直接取，不用再解一遍 token：
+
+```go
+uid := xctx.UserID(l.ctx)   // 0 = 未登录
+role := xctx.Role(l.ctx)
+```
+
+签发用 `pkg/xjwt`。**不要再加 `rest.WithJwt`**：两套校验并存的结果是"框架放行了，但 logic 拿不到用户"。
 
 ## 统一协议
 
