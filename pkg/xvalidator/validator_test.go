@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	"github.com/icelee/brick_server/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xerr"
 )
 
 type loginReq struct {

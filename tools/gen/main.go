@@ -23,7 +23,7 @@ import (
 	"strings"
 )
 
-const xgenImport = "github.com/icelee/brick_server/tools/gen/xgen"
+const xgenImport = "github.com/291700351/brick-go/tools/gen/xgen"
 
 func main() {
 	dir := flag.String("dir", "", "只生成指定模块目录（默认扫描 apps/*/*）")

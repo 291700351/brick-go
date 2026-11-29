@@ -9,7 +9,7 @@ import (
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
-	"github.com/icelee/brick_server/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xerr"
 )
 
 func newManager(secret string, ttl time.Duration) *Manager {

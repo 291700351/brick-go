@@ -9,8 +9,8 @@ import (
 
 	"api/internal/dao"
 
-	"github.com/icelee/brick_server/pkg/xerr"
-	"github.com/icelee/brick_server/pkg/xid"
+	"github.com/291700351/brick-go/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xid"
 )
 
 // UserCache User 的缓存。生产用 Redis 时存序列化副本，别跨请求共享内存对象。

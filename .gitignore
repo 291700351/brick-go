@@ -39,3 +39,5 @@ _gentmp/
 # Editor/IDE
 # .idea/
 # .vscode/
+/cmd/brick/pack
+/scaffold-probe

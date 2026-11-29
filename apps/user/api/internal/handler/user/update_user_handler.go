@@ -13,7 +13,7 @@ import (
 	"api/internal/logic/user"
 	"api/internal/svc"
 
-	"github.com/icelee/brick_server/pkg/xhttp"
+	"github.com/291700351/brick-go/pkg/xhttp"
 )
 
 func UpdateUserHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {

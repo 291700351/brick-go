@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/icelee/brick_server/pkg/xctx"
-	"github.com/icelee/brick_server/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xctx"
+	"github.com/291700351/brick-go/pkg/xerr"
 )
 
 // HeaderRequestId 链路 Id 响应头，前端报错时带上便于查日志。

@@ -9,8 +9,8 @@ import (
 
 	"github.com/zeromicro/go-zero/rest"
 
-	"github.com/icelee/brick_server/pkg/xctx"
-	"github.com/icelee/brick_server/pkg/xresp"
+	"github.com/291700351/brick-go/pkg/xctx"
+	"github.com/291700351/brick-go/pkg/xresp"
 )
 
 // RequestId 给每个请求生成链路 ID：

@@ -11,7 +11,7 @@ import (
     "github.com/zeromicro/go-zero/core/logc"
     "github.com/zeromicro/go-zero/core/threading"
 	{{if .HasRequest}}"github.com/zeromicro/go-zero/rest/httpx"
-	"github.com/icelee/brick_server/pkg/xresp"{{end}}
+	"github.com/291700351/brick-go/pkg/xresp"{{end}}
 	{{.ImportPackages}}
 )
 

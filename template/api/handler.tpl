@@ -13,7 +13,7 @@ import (
 	"{{.projectPkg}}/internal/logic/{{.PkgName}}"
 	"{{.projectPkg}}/internal/svc"
 
-	"github.com/icelee/brick_server/pkg/xhttp"
+	"github.com/291700351/brick-go/pkg/xhttp"
 )
 
 {{if .HasDoc}}{{.Doc}}{{end}}

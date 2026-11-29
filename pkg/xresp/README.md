@@ -3,7 +3,7 @@
 统一响应体：`{code, msg, data, requestId}`。所有接口（含 404、限流、参数解析失败）都走这里。
 
 ```bash
-go get github.com/icelee/brick_server/pkg/xresp@v0.1.0
+go get github.com/291700351/brick-go/pkg/xresp@v0.1.0
 ```
 
 ## 三个写出函数

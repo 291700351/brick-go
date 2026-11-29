@@ -1,13 +1,13 @@
-module github.com/icelee/brick_server/pkg/xresp
+module github.com/291700351/brick-go/pkg/xresp
 
 go 1.27.3
 
 require (
-	github.com/icelee/brick_server/pkg/xctx v0.1.0
-	github.com/icelee/brick_server/pkg/xerr v0.1.0
+	github.com/291700351/brick-go/pkg/xctx v0.1.1
+	github.com/291700351/brick-go/pkg/xerr v0.1.1
 )
 
 replace (
-	github.com/icelee/brick_server/pkg/xctx => ../xctx
-	github.com/icelee/brick_server/pkg/xerr => ../xerr
+	github.com/291700351/brick-go/pkg/xctx => ../xctx
+	github.com/291700351/brick-go/pkg/xerr => ../xerr
 )

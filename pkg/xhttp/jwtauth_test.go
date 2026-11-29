@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/icelee/brick_server/pkg/xctx"
-	"github.com/icelee/brick_server/pkg/xerr"
-	"github.com/icelee/brick_server/pkg/xjwt"
-	"github.com/icelee/brick_server/pkg/xresp"
+	"github.com/291700351/brick-go/pkg/xctx"
+	"github.com/291700351/brick-go/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xjwt"
+	"github.com/291700351/brick-go/pkg/xresp"
 )
 
 func newJWTManager() *xjwt.Manager {

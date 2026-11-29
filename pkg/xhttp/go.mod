@@ -1,12 +1,12 @@
-module github.com/icelee/brick_server/pkg/xhttp
+module github.com/291700351/brick-go/pkg/xhttp
 
 go 1.27.3
 
 require (
-	github.com/icelee/brick_server/pkg/xctx v0.1.1
-	github.com/icelee/brick_server/pkg/xerr v0.1.0
-	github.com/icelee/brick_server/pkg/xjwt v0.1.0
-	github.com/icelee/brick_server/pkg/xresp v0.1.0
+	github.com/291700351/brick-go/pkg/xctx v0.1.1
+	github.com/291700351/brick-go/pkg/xerr v0.1.1
+	github.com/291700351/brick-go/pkg/xjwt v0.1.1
+	github.com/291700351/brick-go/pkg/xresp v0.1.1
 	github.com/zeromicro/go-zero v1.6.6
 )
 
@@ -53,10 +53,10 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
-replace github.com/icelee/brick_server/pkg/xctx => ../xctx
+replace github.com/291700351/brick-go/pkg/xctx => ../xctx
 
-replace github.com/icelee/brick_server/pkg/xresp => ../xresp
+replace github.com/291700351/brick-go/pkg/xresp => ../xresp
 
-replace github.com/icelee/brick_server/pkg/xerr => ../xerr
+replace github.com/291700351/brick-go/pkg/xerr => ../xerr
 
-replace github.com/icelee/brick_server/pkg/xjwt => ../xjwt
+replace github.com/291700351/brick-go/pkg/xjwt => ../xjwt

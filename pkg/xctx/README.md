@@ -3,13 +3,13 @@
 请求级 context 键：链路 Id、登录用户 Id、角色。**零第三方依赖**。
 
 ```bash
-go get github.com/icelee/brick_server/pkg/xctx@v0.1.1
+go get github.com/291700351/brick-go/pkg/xctx@v0.1.1
 ```
 
 ## 用法
 
 ```go
-import "github.com/icelee/brick_server/pkg/xctx"
+import "github.com/291700351/brick-go/pkg/xctx"
 
 // 链路 Id：由 xhttp.RequestID 中间件写入，响应头与 SQL 日志都用它串
 id := xctx.RequestId(ctx)          // 没有则 ""

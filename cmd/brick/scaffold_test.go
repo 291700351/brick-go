@@ -45,7 +45,7 @@ func tarGz(t *testing.T, files map[string]string) []byte {
 func TestExtractTarGz(t *testing.T) {
 	data := tarGz(t, map[string]string{
 		"pkg/xerr/":          "",
-		"pkg/xerr/go.mod":    "module github.com/icelee/brick_server/pkg/xerr\n",
+		"pkg/xerr/go.mod":    "module github.com/291700351/brick-go/pkg/xerr\n",
 		"script/run.sh":      "#!/bin/sh\n",
 		"files/apis/app.api": "syntax = \"v1\"\n",
 	})
@@ -57,7 +57,7 @@ func TestExtractTarGz(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "brick_server/pkg/xerr") {
+	if !strings.Contains(string(b), "brick-go/pkg/xerr") {
 		t.Fatalf("内容不对: %q", b)
 	}
 }
@@ -90,13 +90,13 @@ func TestExtractScaffold_HasCore(t *testing.T) {
 
 func TestOldModuleOf(t *testing.T) {
 	dst := t.TempDir()
-	writeFile(t, dst, "pkg/xerr/go.mod", "module github.com/icelee/brick_server/pkg/xerr\n\ngo 1.27.3\n")
+	writeFile(t, dst, "pkg/xerr/go.mod", "module github.com/291700351/brick-go/pkg/xerr\n\ngo 1.27.3\n")
 
 	mod, err := oldModuleOf(dst)
 	if err != nil {
 		t.Fatalf("oldModuleOf: %v", err)
 	}
-	if mod != "github.com/icelee/brick_server" {
+	if mod != "github.com/291700351/brick-go" {
 		t.Fatalf("module = %q", mod)
 	}
 
@@ -108,14 +108,14 @@ func TestOldModuleOf(t *testing.T) {
 
 func TestReplaceModule_OnlyText(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, dir, "pkg/xerr/go.mod", "module github.com/icelee/brick_server/pkg/xerr\n")
-	writeFile(t, dir, "template/api/handler.tpl", "{{.projectPkg}} github.com/icelee/brick_server/pkg/xresp\n")
-	writeFile(t, dir, "Makefile", "MODULES := github.com/icelee/brick_server\n")
+	writeFile(t, dir, "pkg/xerr/go.mod", "module github.com/291700351/brick-go/pkg/xerr\n")
+	writeFile(t, dir, "template/api/handler.tpl", "{{.projectPkg}} github.com/291700351/brick-go/pkg/xresp\n")
+	writeFile(t, dir, "Makefile", "MODULES := github.com/291700351/brick-go\n")
 	// 二进制文件里即便出现同样的字节也不该被改写
-	writeFile(t, dir, "logo.png", "github.com/icelee/brick_server")
+	writeFile(t, dir, "logo.png", "github.com/291700351/brick-go")
 	writeFile(t, dir, "README.md", "no module path here\n")
 
-	n, err := replaceModule(dir, "github.com/icelee/brick_server", "github.com/you/app")
+	n, err := replaceModule(dir, "github.com/291700351/brick-go", "github.com/you/app")
 	if err != nil {
 		t.Fatalf("replaceModule: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestReplaceModule_OnlyText(t *testing.T) {
 		t.Fatalf("tpl 没替换: %s", b)
 	}
 	b, _ = os.ReadFile(filepath.Join(dir, "logo.png"))
-	if !strings.Contains(string(b), "github.com/icelee/brick_server") {
+	if !strings.Contains(string(b), "github.com/291700351/brick-go") {
 		t.Fatal("二进制不该被改")
 	}
 	b, _ = os.ReadFile(filepath.Join(dir, "README.md"))

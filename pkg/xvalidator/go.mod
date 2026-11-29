@@ -1,10 +1,10 @@
-module github.com/icelee/brick_server/pkg/xvalidator
+module github.com/291700351/brick-go/pkg/xvalidator
 
 go 1.27.3
 
 require (
 	github.com/go-playground/validator/v10 v10.26.0
-	github.com/icelee/brick_server/pkg/xerr v0.1.0
+	github.com/291700351/brick-go/pkg/xerr v0.1.1
 )
 
 require (
@@ -19,4 +19,4 @@ require (
 	golang.org/x/text v0.22.0 // indirect
 )
 
-replace github.com/icelee/brick_server/pkg/xerr => ../xerr
+replace github.com/291700351/brick-go/pkg/xerr => ../xerr

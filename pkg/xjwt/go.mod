@@ -1,10 +1,10 @@
-module github.com/icelee/brick_server/pkg/xjwt
+module github.com/291700351/brick-go/pkg/xjwt
 
 go 1.27.3
 
 require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/icelee/brick_server/pkg/xerr v0.1.0
+	github.com/291700351/brick-go/pkg/xerr v0.1.1
 )
 
-replace github.com/icelee/brick_server/pkg/xerr => ../xerr
+replace github.com/291700351/brick-go/pkg/xerr => ../xerr

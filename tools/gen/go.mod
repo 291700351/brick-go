@@ -1,4 +1,4 @@
-module github.com/icelee/brick_server/tools/gen
+module github.com/291700351/brick-go/tools/gen
 
 go 1.27.3
 

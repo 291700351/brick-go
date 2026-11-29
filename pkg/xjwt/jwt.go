@@ -10,7 +10,7 @@ import (
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
-	"github.com/icelee/brick_server/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xerr"
 )
 
 // Claims 业务声明，RegisteredClaims 负责过期时间/签发者校验。

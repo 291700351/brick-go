@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/icelee/brick_server/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xerr"
 )
 
 func TestNew_EmptyDsn(t *testing.T) {

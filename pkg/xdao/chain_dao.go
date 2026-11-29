@@ -17,8 +17,8 @@ import (
 
 	"github.com/zeromicro/go-zero/core/logx"
 
-	"github.com/icelee/brick_server/pkg/xerr"
-	"github.com/icelee/brick_server/pkg/xresp"
+	"github.com/291700351/brick-go/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xresp"
 )
 
 // ErrMissingCondition 写操作没有条件时返回，防止 UPDATE/DELETE 打全表。

@@ -15,9 +15,9 @@ import (
 	"api/internal/dao"
 	"api/internal/query"
 
-	"github.com/icelee/brick_server/pkg/xdao"
-	"github.com/icelee/brick_server/pkg/xhttp"
-	"github.com/icelee/brick_server/pkg/xjwt"
+	"github.com/291700351/brick-go/pkg/xdao"
+	"github.com/291700351/brick-go/pkg/xhttp"
+	"github.com/291700351/brick-go/pkg/xjwt"
 	"github.com/zeromicro/go-zero/rest"
 	"gorm.io/gorm"
 )

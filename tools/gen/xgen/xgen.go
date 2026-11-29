@@ -62,14 +62,14 @@ func Run(models []any) error {
 
 	if err := genFile(daoTpl, fileData{
 		Models:      metas,
-		ImportBlock: importBlock(metas, mod+"/internal/query", "github.com/icelee/brick_server/pkg/xdao"),
+		ImportBlock: importBlock(metas, mod+"/internal/query", "github.com/291700351/brick-go/pkg/xdao"),
 	}, filepath.Join("internal", "dao", "session_gen.go")); err != nil {
 		return err
 	}
 
-	repoImports := importBlock(metas, mod+"/internal/dao", "github.com/icelee/brick_server/pkg/xerr")
+	repoImports := importBlock(metas, mod+"/internal/dao", "github.com/291700351/brick-go/pkg/xerr")
 	if needXid(metas) {
-		repoImports += "\t\"github.com/icelee/brick_server/pkg/xid\"\n"
+		repoImports += "\t\"github.com/291700351/brick-go/pkg/xid\"\n"
 	}
 	if err := genFile(repoTpl, fileData{Models: metas, ImportBlock: repoImports}, filepath.Join("internal", "repo", "repo_gen.go")); err != nil {
 		return err

@@ -3,8 +3,8 @@ package model
 import (
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/icelee/brick_server/pkg/xdao"
-	"github.com/icelee/brick_server/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xdao"
+	"github.com/291700351/brick-go/pkg/xerr"
 )
 
 // 用户状态

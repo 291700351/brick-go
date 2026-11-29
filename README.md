@@ -278,13 +278,13 @@ git push origin pkg/xresp/v0.1.0      # 或 git push origin --tags
 
 ```go
 require (
-	github.com/icelee/brick_server/pkg/xdao  v0.1.0
-	github.com/icelee/brick_server/pkg/xhttp v0.1.0
+	github.com/291700351/brick-go/pkg/xdao  v0.1.0
+	github.com/291700351/brick-go/pkg/xhttp v0.1.0
 )
 ```
 
 ```bash
-go get github.com/icelee/brick_server/pkg/xdao@v0.1.0
+go get github.com/291700351/brick-go/pkg/xdao@v0.1.0
 ```
 
 当前全套统一 `v0.1.0`，已打的 tag：`pkg/xctx`、`pkg/xerr`、`pkg/xresp`、`pkg/xjwt`、`pkg/xvalidator`、`pkg/xhttp`、`pkg/xdao`、`pkg/xid`。

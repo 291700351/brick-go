@@ -1,7 +1,7 @@
 // Code scaffolded by goctl. Safe to edit.
 // goctl {{.version}}
 //
-// 本模板已接入 brick_server：DB 连接、dao、事务都在这里，生成即可用。
+// 本模板已接入 brick：DB 连接、dao、事务都在这里，生成即可用。
 // 依赖 goctl >= 1.8 提供的 projectPkg 模板变量；低版本渲染会报 "map has no entry for key"。
 
 package svc
@@ -15,9 +15,9 @@ import (
 	"{{.projectPkg}}/internal/dao"
 	"{{.projectPkg}}/internal/query"
 
-	"github.com/icelee/brick_server/pkg/xdao"
-	"github.com/icelee/brick_server/pkg/xhttp"
-	"github.com/icelee/brick_server/pkg/xjwt"
+	"github.com/291700351/brick-go/pkg/xdao"
+	"github.com/291700351/brick-go/pkg/xhttp"
+	"github.com/291700351/brick-go/pkg/xjwt"
 	"github.com/zeromicro/go-zero/rest"
 	"gorm.io/gorm"
 )

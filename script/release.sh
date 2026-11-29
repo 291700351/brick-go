@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 给 pkg 子模块打发布 tag。
 # Go 的多模块仓库，子目录模块的 tag 必须是 "<模块目录>/v<版本>"，例如 pkg/xerr/v0.1.0，
-# 否则 `go get github.com/icelee/brick_server/pkg/xerr@v0.1.0` 找不到这个版本。
+# 否则 `go get github.com/291700351/brick-go/pkg/xerr@v0.1.0` 找不到这个版本。
 #
 #   make release m=pkg/xresp v=v0.1.0
 set -euo pipefail
