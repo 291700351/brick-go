@@ -10,6 +10,7 @@ use (
 	./pkg/xid
 	./pkg/xjwt
 	./pkg/xresp
+	./pkg/xrpc
 	./pkg/xvalidator
 	./pkg/xgen
 )

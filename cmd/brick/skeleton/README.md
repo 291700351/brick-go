@@ -65,6 +65,10 @@ apps/user/
 └── rpc/          module userrpc          etc/ internal/ user.go
 ```
 
+rpc 模板已对齐 api：`main` 挂 `xrpc.UnaryServerInterceptor()`（xerr → gRPC status、panic 兜底、
+requestId 进 ctx），`internal/svc` 带 `DB` 与 `Transaction`（`Dsn` 留空就不连库），logic 里
+业务错误直接 `return nil, xerr.New(xerr.CodeNotFound, "xxx 不存在")`。
+
 两个模块会被自动登记进 `go.work`，`make all` 会一起编译；rpc 对 contract 是
 `require usercontract v0.0.0 + replace ../contract`，等契约发布到私有仓库后可以换成真实版本。
 

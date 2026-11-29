@@ -14,8 +14,8 @@ go-zero + gorm/gen 的 API 服务基座。把"每次开新项目都要重写一�
 | 目录 | 内容 |
 | --- | --- |
 | `apps/` | 业务服务。一个服务一个 module，示例是 `apps/user/api` |
-| `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` `xgen` |
-| `template/` | goctl 模板。`template/api` 是 api 服务全套，另有 `model/mongo/rpc/gateway/kube` |
+| `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` `xrpc` `xgen` |
+| `template/` | goctl 模板。`template/api`、`template/rpc` 都已接 brick（错误归一化、DB、事务），另有 `model/mongo/gateway/kube` |
 | `cmd/brick/` | CLI：`brick new` 建项目、`brick api`/`brick rpc` 建服务、`brick gen` 生成 dao/repo、`brick completion` 出补全；`cmd/brick/skeleton/` 是新项目骨架 |
 | `files/apis/` | `.api` 定义 |
 | `script/` | `release.sh`（给子模块打 tag）；建服务统一走 CLI，不再有 `new-api.sh` |
@@ -250,6 +250,47 @@ role := xctx.Role(l.ctx)
 - 业务错误默认 HTTP 200，只有认证/权限/限流这类"客户端该走特定分支"的才带非 200 状态。
 - `requestId` 由 `xhttp.RequestId()` 中间件生成或透传，写进 ctx，SQL 日志与响应体共用一个值。
 - handler 侧无需关心：模板生成的 `main` 已注册 `httpx.SetErrorHandlerCtx(xresp.ErrorHandlerCtx)` 与 `rest.WithNotFoundHandler`。
+
+## rpc 服务与错误归一化
+
+`template/rpc` 与 `template/api` 同一套约定：`pkg/xrpc` 负责把 `xerr` 的业务错误转成 gRPC status，
+客户端再还原回来。用 goctl 直接生成即可：
+
+```bash
+cd apps/user/rpc
+goctl rpc protoc user.proto --go_out=./pb --go_opt=paths=source_relative \
+  --go-grpc_out=./pb --go-grpc_opt=paths=source_relative --zrpc_out=. --home ../../../template
+```
+
+生成出来的东西：
+
+- `main` 注册 `xrpc.UnaryServerInterceptor()`：panic 兜成 `Internal`、requestId 进 ctx（`xctx.RequestId`）、失败打日志
+- `internal/config` 带 `DB` 段（与 api 完全同名字段），`Dsn` 留空就不连库
+- `internal/svc` 持有 `*gorm.DB`，`DBFrom(ctx)` 自动落到事务、`Transaction(ctx, fn)` 复用外层事务
+- `internal/logic` 里业务错误直接 `return nil, xerr.New(xerr.CodeNotFound, "xxx 不存在")`，不用自己拼 status
+
+错误码映射（`pkg/xrpc` 双向映射，客户端拿到仍是 `*xerr.Error`）：
+
+| xerr | gRPC |
+| --- | --- |
+| 1xxxx 参数 | `InvalidArgument` |
+| 20001/20002 | `Unauthenticated` |
+| 20003/20004 | `PermissionDenied` |
+| 30001 | `NotFound` |
+| 30002 | `AlreadyExists` |
+| 42901 | `ResourceExhausted` |
+| 5xxxx | `Internal` / `Unavailable` |
+
+客户端创建时记得挂拦截器，否则拿到的是原始 status：
+
+```go
+zrpc.MustNewClient(c.UserRpc, zrpc.WithUnaryClientInterceptor(xrpc.UnaryClientInterceptor()))
+```
+
+两个 goctl 侧的坑（与模板无关，但会撞上）：
+
+- `option go_package` 别写 `"xxx/pb;pb"`。goctl 1.9.2 会把它渲染成 `pb_pb.Xxx` 且 import 不带别名，生成即编译失败；写 `"xxx/pb"`（包名自动取 `pb`）就正常。
+- `gorm.io/plugin/dbresolver` 必须 ≥ `v1.6.2`（`pkg/xdao`/`pkg/xgen` 已固定），旧的 `v1.5.3` 与 gorm ≥ v1.30 不兼容（`undefined: gorm.Stmt`）。
 
 ## 新建一个服务
 

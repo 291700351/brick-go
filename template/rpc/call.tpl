@@ -12,6 +12,11 @@ import (
 	"google.golang.org/grpc"
 )
 
+// 客户端创建时记得带上拦截器，否则拿到的 error 是原始 status 而不是 *xerr.Error：
+//
+//	zrpc.MustNewClient(c.UserRpc,
+//		zrpc.WithUnaryClientInterceptor(xrpc.UnaryClientInterceptor()))
+
 type (
 	{{.alias}}
 
