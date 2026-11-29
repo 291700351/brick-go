@@ -34,13 +34,13 @@ func TestProxyLatest(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		w.Write([]byte("v0.1.1\nv0.1.2\n"))
+		w.Write([]byte("v0.1.1\n" + pkgVersion + "\n"))
 	}))
 	defer srv.Close()
 	t.Setenv("GOPROXY", srv.URL+",direct")
 
-	if got := proxyLatest("github.com/291700351/brick-go/pkg/xctx"); got != "v0.1.2" {
-		t.Fatalf("got %q, want v0.1.2", got)
+	if got := proxyLatest("github.com/291700351/brick-go/pkg/xctx"); got != pkgVersion {
+		t.Fatalf("got %q, want %q", got, pkgVersion)
 	}
 }
 
@@ -80,8 +80,8 @@ func TestEnsureRequires_AddsMissing(t *testing.T) {
 	}
 	s := string(b)
 	for _, want := range []string{
-		"github.com/291700351/brick-go/pkg/xctx v0.1.2",
-		"github.com/291700351/brick-go/pkg/xdao v0.1.3",
+		"github.com/291700351/brick-go/pkg/xctx " + pkgVersion,
+		"github.com/291700351/brick-go/pkg/xdao " + pkgVersion,
 		"require (",
 	} {
 		if !strings.Contains(s, want) {

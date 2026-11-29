@@ -30,18 +30,20 @@ const (
 )
 
 // pkgFallback 是随 CLI 一起发布的锁定版本：代理不可用、或 tag 还没被索引时的兜底。
-// 升级基础库时改这里，跟 cmd/brick 的 tag 一起发。
-var pkgFallback = map[string]string{
-	"xctx":       "v0.1.2",
-	"xdao":       "v0.1.3",
-	"xerr":       "v0.1.2",
-	"xhttp":      "v0.1.2",
-	"xid":        "v0.1.2",
-	"xjwt":       "v0.1.2",
-	"xresp":      "v0.1.2",
-	"xrpc":       "v0.1.2",
-	"xvalidator": "v0.1.2",
-	"xgen":       "v0.1.3",
+// 所有 pkg 模块 + cmd/brick 统一一个版本号，改这里就是改全仓的发布版本。
+var pkgFallback = unifiedVersionMap(pkgVersion)
+
+// pkgVersion 是当前统一发布版本；与 script/release.sh 打的 tag 保持一致。
+const pkgVersion = "v0.2.0"
+
+// unifiedVersionMap 把统一版本铺到每个 pkg 模块上。
+func unifiedVersionMap(v string) map[string]string {
+	names := []string{"xctx", "xdao", "xerr", "xhttp", "xid", "xjwt", "xresp", "xrpc", "xvalidator", "xgen"}
+	m := make(map[string]string, len(names))
+	for _, n := range names {
+		m[n] = v
+	}
+	return m
 }
 
 // api 模板会 import 的 pkg 模块；rpc 模板另有一套。

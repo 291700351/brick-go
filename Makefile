@@ -50,5 +50,8 @@ cli:
 clean:
 	@rm -rf apps/user/api/bin
 
+# 统一版本发布：所有 pkg/* 与 cmd/brick 打同一个 tag
+#   make release v=v0.2.0                 # 本机打 tag
+#   make release v=v0.2.0 ARGS="--reset --push"
 release:
-	./script/release.sh $(m) $(v)
+	./script/release.sh $(v) $(ARGS)

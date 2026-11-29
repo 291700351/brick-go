@@ -3,8 +3,8 @@ module github.com/291700351/brick-go/pkg/xresp
 go 1.27.3
 
 require (
-	github.com/291700351/brick-go/pkg/xctx v0.1.1
-	github.com/291700351/brick-go/pkg/xerr v0.1.1
+	github.com/291700351/brick-go/pkg/xctx v0.2.0
+	github.com/291700351/brick-go/pkg/xerr v0.2.0
 )
 
 replace (

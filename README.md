@@ -198,26 +198,37 @@ cd cmd/brick && go generate ./...     # 等价 go run ./internal/pack -out scaff
 打包器会校验骨架完整性（缺 `Makefile`/`go.work`/`template/api` 直接报错），
 并拒绝把 `pkg/`、`apps/`、`cmd/` 打进去。
 
-### 发布到 GitHub
+### 发布到 GitHub（版本统一）
+
+仓库内开发靠 `go.work`，不打 tag 也能编；但**别的项目取用**必须靠 tag。
+`pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.2.0`），不再各自升版本：
+
+| 用途 | tag |
+| --- | --- |
+| `go get .../pkg/xdao@v0.2.0` | `pkg/xdao/v0.2.0` |
+| `go install .../cmd/brick@v0.2.0` | `cmd/brick/v0.2.0` |
+
+一条命令打齐本机所有 tag、可选重置旧 tag、可选推远端：
 
 ```bash
-git remote add origin git@github.com:you/myapp.git
-git push -u origin master
-git push origin --tags
+git push origin master                       # tag 必须指向已推送的提交
+./script/release.sh v0.2.0                   # 只打本机 tag（dry-run 可加 --dry-run）
+./script/release.sh v0.2.0 --reset --push     # 删旧 tag（本机+远端）并推送新 tag
 ```
 
-仓库内开发靠 `go.work`，不打 tag 也能编；但**别的项目取用**要靠 tag：
-`go get github.com/291700351/brick-go/pkg/xdao@latest` 读的是 `pkg/xdao/vX.Y.Z`，
-`go install .../cmd/brick@latest` 读的是 `cmd/brick/vX.Y.Z`。每个子模块一个 tag，路径 `<目录>/v<版本>`：
+脚本做的事：
 
-```bash
-for m in pkg/xctx pkg/xdao pkg/xerr pkg/xhttp pkg/xid pkg/xjwt pkg/xresp pkg/xvalidator pkg/xgen cmd/brick; do
-	./script/release.sh $m v0.1.1
-done
-git push origin --tags
-```
+1. 工作区干净检查、`HEAD == origin/master` 检查；
+2. 校验 `pkg/*/go.mod` 里 brick 内部依赖已经是目标版本（版本归一化没做完就退出）；
+3. `--reset`：删掉 `pkg/*/v*` 与 `cmd/brick/v*` 的旧 tag（远端一并删）；
+4. 给 `pkg/*`（10 个模块）+ `cmd/brick` 打 annotated tag；
+5. `--push`：`git push --force` 逐个推 tag（重置后同一版本号指向新提交，必须 force）。
 
-改了某个 pkg 的 API 就给它单独升版本（如 `pkg/xhttp v0.1.2`），其他包不用跟着动。
+版本号只在一个地方改：`cmd/brick/deps.go` 里的 `pkgVersion` 常量（`pkgFallback` 由它铺满各模块）。
+**改版本时三处要一起改**：`pkgVersion`、`pkg/*/go.mod` 里的互相依赖、以及 README 里的示例版本。
+
+删掉旧 tag 后，老项目里的 `go.mod`/`go.sum` 会因为找不到旧版本而报错，让它跑一次
+`brick deps`（见上节）把依赖升到统一版本即可。
 
 ## 分层
 
@@ -407,32 +418,35 @@ make gen
 别的项目 `go get` 它时 replace 会被忽略，依赖按 `require` 的版本从远端拉——所以被依赖的包必须真的打过 tag，
 否则报 `unknown revision`。
 
-子目录模块的 tag 必须是 `<模块目录>/v<版本>`（Go 规范），例如 `pkg/xerr/v0.1.0`：
+tag 形式是 `<模块目录>/v<版本>`（Go 规范），版本全仓统一，例如 `pkg/xerr/v0.2.0`：
 
 ```bash
-make release m=pkg/xresp v=v0.1.0     # = script/release.sh，要求工作区干净
-git push origin pkg/xresp/v0.1.0      # 或 git push origin --tags
+make release v=v0.2.0                     # = script/release.sh v0.2.0
+make release v=v0.2.0 ARGS="--reset --push"  # 删旧 tag + 推远端
 ```
 
-别的服务里引用：
+别的服务里引用（版本号都写成同一个）：
 
 ```go
 require (
-	github.com/291700351/brick-go/pkg/xdao  v0.1.0
-	github.com/291700351/brick-go/pkg/xhttp v0.1.0
+	github.com/291700351/brick-go/pkg/xdao  v0.2.0
+	github.com/291700351/brick-go/pkg/xhttp v0.2.0
 )
 ```
 
 ```bash
-go get github.com/291700351/brick-go/pkg/xdao@v0.1.0
+go get github.com/291700351/brick-go/pkg/xdao@v0.2.0
 ```
 
-当前全套统一 `v0.1.0`，已打的 tag：`pkg/xctx`、`pkg/xerr`、`pkg/xresp`、`pkg/xjwt`、`pkg/xvalidator`、`pkg/xhttp`、`pkg/xdao`、`pkg/xid`。
+发布顺序：**先 `script/release.sh vX.Y.Z --push` 把 tag 推上去，再建服务/升级依赖**。
+`brick api` / `brick rpc` 生成时会把 `pkgVersion`（`cmd/brick/deps.go`）写进服务 `go.mod`，
+tag 还没上线就会拉不到。
 
 两个约束：
 
-- **改完代码要新 tag 才对外可见**：同一个 `v0.1.0` 上的改动，外部项目拉到的是旧内容。
-- **`pkg` 之间互相 require 的版本要一起发**：改了 `xerr` 的 API，`xdao`/`xhttp`/`xresp`/`xvalidator`/`xjwt` 都得提版本重新 require，否则外部项目会拿到不匹配的组合。
+- **改完代码要新版本才对外可见**：同一个版本号上的改动，外部项目拉到的是旧内容。
+- **版本统一升级**：`pkg/*` 内部互相 require 的版本必须一起改成新版本（`release.sh` 会先校验，
+不一致直接退出），避免外部项目拿到不匹配的组合。
 
 ## 约定
 
