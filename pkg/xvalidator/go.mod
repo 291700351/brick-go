@@ -1,6 +1,6 @@
 module github.com/icelee/brick_server/pkg/xvalidator
 
-go 1.23.0
+go 1.27.3
 
 require (
 	github.com/go-playground/validator/v10 v10.26.0

@@ -163,11 +163,38 @@ make gen
 | `xdao` | GORM 接入层、`ChainDao`、事务、全表写守卫 | [README](pkg/xdao/README.md) |
 | `xid` | 雪花 ID（零依赖） | [README](pkg/xid/README.md) |
 
-各包独立发布：
+### 被外部服务引用
+
+每个 `pkg/*` 都是独立 module，`go.mod` 里的 `replace ../xctx` 这类写法**只在仓库内（`go.work`）生效**。
+别的项目 `go get` 它时 replace 会被忽略，依赖按 `require` 的版本从远端拉——所以被依赖的包必须真的打过 tag，
+否则报 `unknown revision`。
+
+子目录模块的 tag 必须是 `<模块目录>/v<版本>`（Go 规范），例如 `pkg/xerr/v0.1.0`：
 
 ```bash
-make release m=pkg/xerr v=v0.1.1    # = script/release.sh，给子模块打 tag
+make release m=pkg/xresp v=v0.1.0     # = script/release.sh，要求工作区干净
+git push origin pkg/xresp/v0.1.0      # 或 git push origin --tags
 ```
+
+别的服务里引用：
+
+```go
+require (
+	github.com/icelee/brick_server/pkg/xdao  v0.1.0
+	github.com/icelee/brick_server/pkg/xhttp v0.1.0
+)
+```
+
+```bash
+go get github.com/icelee/brick_server/pkg/xdao@v0.1.0
+```
+
+当前全套统一 `v0.1.0`，已打的 tag：`pkg/xctx`、`pkg/xerr`、`pkg/xresp`、`pkg/xjwt`、`pkg/xvalidator`、`pkg/xhttp`、`pkg/xdao`、`pkg/xid`。
+
+两个约束：
+
+- **改完代码要新 tag 才对外可见**：同一个 `v0.1.0` 上的改动，外部项目拉到的是旧内容。
+- **`pkg` 之间互相 require 的版本要一起发**：改了 `xerr` 的 API，`xdao`/`xhttp`/`xresp`/`xvalidator`/`xjwt` 都得提版本重新 require，否则外部项目会拿到不匹配的组合。
 
 ## 约定
 
