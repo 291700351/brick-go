@@ -27,6 +27,7 @@ import (
 
 type rpcOptions struct {
 	domain   string
+	root     string
 	proto    string
 	force    bool
 	noTidy   bool
@@ -36,14 +37,15 @@ type rpcOptions struct {
 func runRPC(args []string) error {
 	fs := flag.NewFlagSet("brick rpc", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	protoPath := fs.String("proto", "", "已有 proto 文件（默认生成示例）")
+	protoPath := fs.String("proto", "", "已有 proto 文件（默认生成/复用 <contract>/<域>.proto）")
+	rootFlag := fs.String("root", "apps", "服务根目录")
 	force := fs.Bool("force", false, "目标目录已存在时也继续")
 	noTidy := fs.Bool("no-tidy", false, "不跑 go mod tidy")
 	tpl := fs.String("template", "template", "goctl 模板目录")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "用法: brick rpc <领域> [--proto 文件] [--force] [--no-tidy]")
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := fs.Parse(reorderFlags(args, map[string]bool{"--proto": true, "--root": true, "--template": true})); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
@@ -51,6 +53,7 @@ func runRPC(args []string) error {
 	}
 	opts := rpcOptions{
 		domain:   strings.ToLower(fs.Arg(0)),
+		root:     *rootFlag,
 		proto:    *protoPath,
 		force:    *force,
 		noTidy:   *noTidy,
@@ -71,10 +74,13 @@ func runRPC(args []string) error {
 		return errors.New("没找到 protoc：装 protobuf 编译器并确保在 PATH 里")
 	}
 
-	contractDir := filepath.Join(root, "apps", opts.domain, "contract")
-	rpcDir := filepath.Join(root, "apps", opts.domain, "rpc")
+	contractDir := filepath.Join(root, opts.root, opts.domain, "contract")
+	rpcDir := filepath.Join(root, opts.root, opts.domain, "rpc")
+	protoFile := filepath.Join(contractDir, opts.domain+".proto")
+	// 已有 proto 就当成"改完 proto 重新生成"：不要求 --force，逻辑文件也不会被覆盖。
+	regen := isFile(protoFile)
 	for _, d := range []string{contractDir, rpcDir} {
-		if entries, _ := os.ReadDir(d); len(entries) > 0 && !opts.force && hasFile(entries) {
+		if entries, _ := os.ReadDir(d); len(entries) > 0 && !regen && !opts.force {
 			return fmt.Errorf("%s 已存在且非空（确认覆盖请加 --force）", d)
 		}
 	}
@@ -83,7 +89,7 @@ func runRPC(args []string) error {
 	rpcMod := opts.domain + "rpc"
 
 	// 1. 两个模块的地基
-	fmt.Fprintf(os.Stderr, "1/5 建模块 apps/%s/{contract,rpc}\n", opts.domain)
+	fmt.Fprintf(os.Stderr, "1/5 建模块 %s/%s/{contract,rpc}\n", opts.root, opts.domain)
 	for dir, mod := range map[string]string{contractDir: contractMod, rpcDir: rpcMod} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
@@ -99,10 +105,10 @@ func runRPC(args []string) error {
 		}
 	}
 
-	// 2. proto（已有就拷进来，没有就生成示例）
-	protoFile := filepath.Join(contractDir, opts.domain+".proto")
-	fmt.Fprintln(os.Stderr, "2/5 写 proto ->", protoFile)
-	if opts.proto != "" {
+	// 2. proto：--proto 覆盖，已有则复用（重生成），都没有才写示例
+	fmt.Fprintln(os.Stderr, "2/5 proto ->", protoFile)
+	switch {
+	case opts.proto != "":
 		b, err := os.ReadFile(opts.proto)
 		if err != nil {
 			return err
@@ -110,7 +116,9 @@ func runRPC(args []string) error {
 		if err := os.WriteFile(protoFile, b, 0o644); err != nil {
 			return err
 		}
-	} else if _, err := os.Stat(protoFile); err != nil {
+	case regen:
+		fmt.Fprintln(os.Stderr, "   复用已有 proto（只重新生成 pb 与骨架，internal/logic 保留）")
+	default:
 		if err := os.WriteFile(protoFile, []byte(renderProto(opts.domain, contractMod)), 0o644); err != nil {
 			return err
 		}
@@ -141,6 +149,9 @@ func runRPC(args []string) error {
 
 	// 4. pb 搬进契约模块，改写 import，扔掉落单的 client 桩
 	fmt.Fprintln(os.Stderr, "4/5 pb 搬到 contract，改写 import")
+	if err := os.RemoveAll(filepath.Join(contractDir, "pb")); err != nil {
+		return err
+	}
 	if err := os.Rename(filepath.Join(rpcDir, "pb"), filepath.Join(contractDir, "pb")); err != nil {
 		return fmt.Errorf("搬 pb: %w", err)
 	}
@@ -168,7 +179,7 @@ func runRPC(args []string) error {
 		}
 	}
 
-	printRPCNext(os.Stdout, opts.domain, contractMod, rpcMod)
+	printRPCNext(os.Stdout, opts.root, opts.domain, contractMod, rpcMod)
 	return nil
 }
 
@@ -302,13 +313,13 @@ func title(s string) string {
 	return string(unicode.ToUpper(r)) + s[size:]
 }
 
-func printRPCNext(w *os.File, domain, contractMod, rpcMod string) {
+func printRPCNext(w *os.File, root, domain, contractMod, rpcMod string) {
 	fmt.Fprintf(w, `
-完成: apps/%s/contract（module %s） + apps/%s/rpc（module %s）
+完成: %s/%s/contract（module %s） + %s/%s/rpc（module %s）
 
 下一步:
-  1. 改 apps/%s/contract/%s.proto 里的接口，重跑 brick rpc %s --force
-  2. 在 apps/%s/rpc/internal/logic 里实现业务（model/dao/repo 也在这个 rpc 模块里，
+  1. 改 %s/%s/contract/%s.proto 里的接口，直接重跑 brick rpc %s（已有 proto 不会覆盖 logic）
+  2. 在 %s/%s/rpc/internal/logic 里实现业务（model/dao/repo 也在这个 rpc 模块里，
      写库就写在这里：internal/model → brick gen → dao/repo）
   3. api 侧接线：
        svc:  UserRpc zrpc.Client        // etc: UserRpc: { Endpoints: [...] }
@@ -317,7 +328,10 @@ func printRPCNext(w *os.File, domain, contractMod, rpcMod string) {
    api 只 require %s，不依赖 %s。
 
   goctl: %s  protoc: %s
-`, domain, contractMod, domain, rpcMod, domain, domain, domain, domain, contractMod, title(domain), contractMod, rpcMod, mustLookPath("goctl"), mustLookPath("protoc"))
+`, root, domain, contractMod, root, domain, rpcMod,
+		root, domain, domain, domain,
+		root, domain,
+		contractMod, title(domain), contractMod, rpcMod, mustLookPath("goctl"), mustLookPath("protoc"))
 }
 
 func mustLookPath(name string) string {

@@ -16,9 +16,9 @@ go-zero + gorm/gen 的 API 服务基座。把"每次开新项目都要重写一�
 | `apps/` | 业务服务。一个服务一个 module，示例是 `apps/user/api` |
 | `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` `xgen` |
 | `template/` | goctl 模板。`template/api` 是 api 服务全套，另有 `model/mongo/rpc/gateway/kube` |
-| `cmd/brick/` | CLI：`brick new` 建项目、`brick gen` 生成 dao/repo；`cmd/brick/skeleton/` 是新项目骨架 |
+| `cmd/brick/` | CLI：`brick new` 建项目、`brick api`/`brick rpc` 建服务、`brick gen` 生成 dao/repo、`brick completion` 出补全；`cmd/brick/skeleton/` 是新项目骨架 |
 | `files/apis/` | `.api` 定义 |
-| `script/` | `new-api.sh`（新建服务）、`release.sh`（给子模块打 tag） |
+| `script/` | `release.sh`（给子模块打 tag）；建服务统一走 CLI，不再有 `new-api.sh` |
 | `go.work` | 工作区：把 apps 与 pkg 串起来，本地改动互相可见，**必须提交** |
 
 ## 快速开始
@@ -56,10 +56,9 @@ brick new ~/Projects/myapp github.com/you/myapp
 ```
 myapp/
 ├── Makefile              build / vet / test / tidy / gen
-├── go.work               工作区，new-api.sh 会把服务登记进来
+├── go.work               工作区，brick api/rpc 会把服务登记进来
 ├── files/apis/user.api   示例
-├── template/             goctl 模板
-└── script/new-api.sh
+└── template/             goctl 模板
 ```
 
 没有 `pkg/`、没有 `apps/`、没有 `tools/gen`，也没有每个服务各自的 `cmd/gen`。
@@ -90,14 +89,24 @@ GOPROXY=https://goproxy.cn GOSUMDB=off go install github.com/291700351/brick-go/
 
 ```bash
 cd ~/Projects/myapp
-./script/new-api.sh files/apis/user.api apps/user/api   # 1. scaffold（首次会拉依赖）
+brick api user                                          # 1. 建 api 服务（apps/user/api，首次会拉依赖）
 vi apps/user/api/internal/model/user.go                 # 2. 定义表结构
 make gen                                                # 3. 生成 query/dao/repo/svc（= brick gen）
 make all                                                # 4. 编译
 ```
 
-`new-api.sh` 会用项目的 `template/` 生成服务，跑一次 `GOWORK=off go mod tidy` 把
+`brick api` 用项目的 `template/` 生成服务，跑一次 `GOWORK=off go mod tidy` 把
 `github.com/291700351/brick-go/pkg/*`、go-zero、gorm 拉下来（`go mod tidy` 不认 workspace，所以显式关掉）。
+
+两个建服务的子命令是同一套参数，只差生成什么：
+
+```bash
+brick api user                          # apps/user/api
+brick rpc user                          # apps/user/contract + apps/user/rpc
+brick api order --root services         # services/order/api（不写死 apps 前缀）
+brick rpc order --root services         # services/order/{contract,rpc}
+brick api user --api files/apis/user.api --test
+```
 
 ### brick gen
 
@@ -245,11 +254,11 @@ role := xctx.Role(l.ctx)
 ## 新建一个服务
 
 ```bash
-# 1) 写 api 定义
+# 1) 写 api 定义（省略 --api 时读 files/apis/order.api，没有就生成示例）
 vim files/apis/order.api
 
-# 2) 生成（脚本会先 go work use 再 goctl，顺序不能反）
-./script/new-api.sh files/apis/order.api apps/order/api --test
+# 2) 生成（先建 module 并 go work use，再 goctl，顺序不能反）
+brick api order --test
 ```
 
 产出直接可用：`config` 带 `DB` 段、`svc` 带 `DB/DAO/Transaction`、handler 一行、`main` 注册统一错误处理、四类测试（handler / logic / svc / 集成）。
@@ -258,7 +267,7 @@ vim files/apis/order.api
 
 ```bash
 cd apps/order/api
-goctl api go -api ../../../files/apis/order.api -dir . --home ../../../template --style go_zero --test
+goctl api go -api ../../../files/apis/order.api -dir . --home ../../../template --test
 ```
 
 `--home` 必须指向仓库 `template/`，否则用的是 goctl 自带模板（没有 DB / dao / 事务 / 统一响应）。
@@ -364,7 +373,7 @@ go get github.com/291700351/brick-go/pkg/xdao@v0.1.0
 
 | 现象 | 原因与解法 |
 | --- | --- |
-| `goctl` 报 `go.mod already exists` | 新模块没有先 `go work use`，goctl 里 `go env GOMOD` 得到 `/dev/null` 误判成非模块。用 `script/new-api.sh` |
+| `goctl` 报 `go.mod already exists` | 新模块没有先 `go work use`，goctl 里 `go env GOMOD` 得到 `/dev/null` 误判成非模块。用 `brick api` / `brick rpc`（内部已先登记再 goctl） |
 | `module api appears multiple times` | 一个 `go.work` 不能有两个同名 module，新服务 module 名默认 `<父目录>api` |
 | 工作区构建报 `-mod=mod` 冲突 | workspace 模式不能带 `-mod=mod`，用 `GOFLAGS= make build` |
 | 重新生成后 handler 没变 | goctl 对已存在文件是 `exists, ignored generation`，删掉目标文件再生成，或先 scaffold 到临时目录再拷 |

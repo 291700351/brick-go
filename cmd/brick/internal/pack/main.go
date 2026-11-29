@@ -128,7 +128,6 @@ func validate(entries []entry) error {
 		".gitignore",
 		"go.work",
 		"files/apis/user.api",
-		"script/new-api.sh",
 		"template/api/context.tpl",
 		"template/api/handler.tpl",
 		"template/api/main.tpl",

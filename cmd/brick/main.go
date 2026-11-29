@@ -12,9 +12,6 @@ import (
 	"os"
 )
 
-// version 由发布脚本用 -ldflags "-X main.version=v0.1.0" 写入。
-var version = "dev"
-
 func main() {
 	if len(os.Args) < 2 {
 		usage()
@@ -29,8 +26,12 @@ func main() {
 		err = runGen(os.Args[2:])
 	case "rpc":
 		err = runRPC(os.Args[2:])
+	case "api":
+		err = runAPI(os.Args[2:])
+	case "completion":
+		err = runCompletion(os.Args[2:])
 	case "version", "-v", "--version":
-		fmt.Printf("brick %s (builtin skeleton)\n", version)
+		printVersion()
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -49,17 +50,26 @@ func usage() {
 
 用法:
   brick new <目标目录> <module 前缀> [选项]   建新项目（只带模板与脚本，基础库走 go.mod）
+  brick api <领域> [选项]                     建 <root>/<领域>/api，并跑 goctl api go
+  brick rpc <领域> [选项]                     建 <root>/<领域>/contract + rpc，并跑 goctl 生成 pb
   brick gen [选项] [模块目录...]              扫描各服务 internal/model，生成 query/dao/repo/svc
-  brick rpc <领域> [选项]                     建 apps/<领域>/contract + rpc，并跑 goctl 生成 pb
+  brick completion <shell>                    输出 bash/zsh/fish 补全脚本
 
 new 选项:
   -g, --git            顺手 git init + 首次提交
   -f, --force          目标目录非空也照样写入（会覆盖同名文件）
 
-rpc 选项:
-  --proto <文件>       用已有 proto（默认生成示例）
+api / rpc 选项:
+  --root <目录>        服务根目录（默认 apps，别写死 apps 前缀）
   --no-tidy            不跑 go mod tidy
-  --force              目标目录已存在也继续
+  --force              目标目录已存在且没有 api/proto 时也照样写
+  --template <目录>    goctl 模板目录（默认 template，本项目的模板）
+api 专有:
+  --api <文件>         .api 描述文件（默认 files/apis/<领域>.api，没有就生成示例）
+rpc 专有:
+  --proto <文件>       proto 文件（默认 <root>/<领域>/contract/<领域>.proto）
+                       已有 proto 时重跑不需要 --force，只重新生成 pb/骨架，
+                       internal/logic 不会被覆盖（改完 proto 直接再跑一次即可）
 
 gen 选项:
   -root <目录>         扫描服务的根目录（默认 apps）
@@ -67,11 +77,15 @@ gen 选项:
 
 例子:
   brick new ~/Projects/shop github.com/you/shop --git
-  cd ~/Projects/shop && ./script/new-api.sh files/apis/user.api apps/user/api
+  cd ~/Projects/shop
+  brick api user                         # apps/user/api
+  brick rpc user                         # apps/user/contract + apps/user/rpc
+  brick rpc user --root services         # services/user/{contract,rpc}
+  vi apps/user/contract/user.proto && brick rpc user   # 改完 proto 重跑生成
   brick gen
-  brick rpc user         # apps/user/contract + apps/user/rpc
 
 新项目依赖已发布的 github.com/291700351/brick-go/pkg/*，不复制基础库源码，
 也不需要 tools/gen 或每个服务各自的 cmd/gen。
-`, version)
+`, versionString())
+	fmt.Fprint(os.Stderr, shellInitHint())
 }

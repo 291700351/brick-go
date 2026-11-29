@@ -46,18 +46,17 @@ func TestExtractTarGz(t *testing.T) {
 	data := tarGz(t, map[string]string{
 		"Makefile/":           "",
 		"Makefile/Makefile":   "all:\n",
-		"script/new-api.sh":   "#!/bin/sh\n",
 		"files/apis/user.api": "syntax = \"v1\"\n",
 	})
 	dst := t.TempDir()
 	if err := extractTarGz(data, dst); err != nil {
 		t.Fatalf("解压: %v", err)
 	}
-	b, err := os.ReadFile(filepath.Join(dst, "script", "new-api.sh"))
+	b, err := os.ReadFile(filepath.Join(dst, "files", "apis", "user.api"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(b) != "#!/bin/sh\n" {
+	if string(b) != "syntax = \"v1\"\n" {
 		t.Fatalf("内容不对: %q", b)
 	}
 }
@@ -82,7 +81,6 @@ func TestScaffold_HasSkeletonOnly(t *testing.T) {
 		"go.work",
 		"README.md",
 		"files/apis/user.api",
-		"script/new-api.sh",
 		"template/api/handler.tpl",
 		"template/api/context.tpl",
 		"template/api/main.tpl",
