@@ -49,6 +49,19 @@ go install github.com/291700351/brick-go/cmd/brick@latest    # 需要 cmd/brick 
 brick new ~/Projects/myapp github.com/you/myapp
 ```
 
+`cmd/brick` 只依赖标准库，`go.mod` 声明 `go 1.21`——**Go ≥ 1.21 都能直接装**，不会触发 toolchain 下载。
+国内网络装不上时基本是这两类，都跟 CLI 本身无关：
+
+```bash
+# 1) sumdb 校验 404 或 "Could not connect to github.com"
+#    新打的 tag 还没被 sum.golang.org 收录，或 github 直连不通：走代理 + 跳过校验
+GOPROXY=https://goproxy.cn GOSUMDB=off go install github.com/291700351/brick-go/cmd/brick@latest
+# 永久生效：go env -w GOPROXY=https://goproxy.cn,direct && go env -w GOSUMDB=off
+
+# 2) invalid version / unknown revision
+#    cmd/brick/vX.Y.Z 这个 tag 没推上去（git push origin --tags）。@latest 只认子目录模块自己的 tag
+```
+
 | 参数 / 选项 | 说明 |
 | --- | --- |
 | `<目标目录>` | 必须不存在、为空，或显式加 `--force`；绝不默认覆盖已有项目 |

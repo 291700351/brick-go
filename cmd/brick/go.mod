@@ -1,3 +1,3 @@
 module github.com/icelee/brick_server/cmd/brick
 
-go 1.27.3
+go 1.21
