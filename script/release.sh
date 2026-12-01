@@ -89,15 +89,17 @@ fi
 #    以前这一步要手工改三处，漏一处脚本就退出；现在脚本自己改并提交。
 normalize_versions() {
 	local target="$1" f
+	# 用 perl 而不是 sed -i：macOS 的 BSD sed 要求 -i 后面跟备份后缀（-i ''），
+	# GNU/BSD 语法不通用；perl -pi 两边行为一致。
 	for f in pkg/*/go.mod; do
 		[ -f "$f" ] || continue
-		sed -i -E "s#(github\.com/291700351/brick-go/pkg/[a-z]+ )v[0-9]+\.[0-9]+\.[0-9]+#\1${target}#g" "$f"
+		TARGET="$target" perl -pi -e 's#(github\.com/291700351/brick-go/pkg/[a-z]+ )v[0-9]+\.[0-9]+\.[0-9]+#${1}$ENV{TARGET}#g' "$f"
 	done
-	sed -i -E "s#(const pkgVersion = \")v[0-9]+\.[0-9]+\.[0-9]+(\")#\1${target}\2#" cmd/brick/deps.go
+	TARGET="$target" perl -pi -e 's#(const pkgVersion = ")[^"]+(")#${1}$ENV{TARGET}${2}#' cmd/brick/deps.go
 	for f in README.md pkg/*/README.md; do
 		[ -f "$f" ] || continue
-		sed -i -E "s#(brick-go/pkg/[a-z]+@)v[0-9]+\.[0-9]+\.[0-9]+#\1${target}#g" "$f"
-		sed -i -E "s#(brick-go/pkg/[a-z]+ )v[0-9]+\.[0-9]+\.[0-9]+#\1${target}#g" "$f"
+		TARGET="$target" perl -pi -e 's#(brick-go/pkg/[a-z]+@)v[0-9]+\.[0-9]+\.[0-9]+#${1}$ENV{TARGET}#g' "$f"
+		TARGET="$target" perl -pi -e 's#(brick-go/pkg/[a-z]+ )v[0-9]+\.[0-9]+\.[0-9]+#${1}$ENV{TARGET}#g' "$f"
 	done
 }
 
