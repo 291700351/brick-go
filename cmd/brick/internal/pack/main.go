@@ -127,7 +127,6 @@ func validate(entries []entry) error {
 		"Makefile",
 		".gitignore",
 		"go.work",
-		"files/apis/user.api",
 		"template/api/context.tpl",
 		"template/api/handler.tpl",
 		"template/api/main.tpl",

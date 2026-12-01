@@ -80,7 +80,6 @@ func TestScaffold_HasSkeletonOnly(t *testing.T) {
 		".gitignore",
 		"go.work",
 		"README.md",
-		"files/apis/user.api",
 		"template/api/handler.tpl",
 		"template/api/context.tpl",
 		"template/api/main.tpl",

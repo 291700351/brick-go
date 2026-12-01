@@ -17,11 +17,11 @@ func TestTitle(t *testing.T) {
 }
 
 func TestRenderProto(t *testing.T) {
-	s := renderProto("user", "usercontract")
+	s := renderProto("user", "usercontract", "userv1")
 	for _, want := range []string{
 		`syntax = "proto3";`,
-		"package user;",
-		`option go_package = "usercontract/pb;pb";`,
+		"package user.v1;",
+		`option go_package = "usercontract/userv1";`,
 		"service User {",
 		"rpc Ping(PingReq) returns (PingResp);",
 	} {
@@ -91,20 +91,20 @@ func TestWireGoMod(t *testing.T) {
 
 func TestPruneGeneratedClient(t *testing.T) {
 	dir := t.TempDir()
-	for _, d := range []string{"etc", "internal", "pb", "userclient", "client"} {
+	for _, d := range []string{"etc", "internal", "userv1", "pb", "userclient", "client"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := pruneGeneratedClient(dir); err != nil {
+	if err := pruneGeneratedClient(dir, "userv1"); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{"etc", "internal", "pb"} {
+	for _, d := range []string{"etc", "internal", "userv1"} {
 		if _, err := os.Stat(filepath.Join(dir, d)); err != nil {
 			t.Errorf("%s 不该被删", d)
 		}
 	}
-	for _, d := range []string{"userclient", "client"} {
+	for _, d := range []string{"pb", "userclient", "client"} {
 		if _, err := os.Stat(filepath.Join(dir, d)); err == nil {
 			t.Errorf("%s 该被删掉", d)
 		}

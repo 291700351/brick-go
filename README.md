@@ -17,7 +17,7 @@ go-zero + gorm/gen 的 API 服务基座。把"每次开新项目都要重写一�
 | `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` `xrpc` `xgen` |
 | `template/` | goctl 模板。`template/api`、`template/rpc` 都已接 brick（错误归一化、DB、事务），另有 `model/mongo/gateway/kube` |
 | `cmd/brick/` | CLI：`brick new` 建项目、`brick api`/`brick rpc` 建服务、`brick gen` 生成 dao/repo、`brick completion` 出补全；`cmd/brick/skeleton/` 是新项目骨架 |
-| `files/apis/` | `.api` 定义 |
+| `apis/`（推荐，位置自由） | `.api` / `.proto` 定义，`brick api/rpc` 只读不复制 |
 | `script/` | `release.sh`（给子模块打 tag）；建服务统一走 CLI，不再有 `new-api.sh` |
 | `go.work` | 工作区：把 apps 与 pkg 串起来，本地改动互相可见，**必须提交** |
 
@@ -57,7 +57,7 @@ brick new ~/Projects/myapp github.com/you/myapp
 myapp/
 ├── Makefile              build / vet / test / tidy / gen
 ├── go.work               工作区，brick api/rpc 会把服务登记进来
-├── files/apis/user.api   示例
+├── apis/                 .api / .proto 放这里（位置自由，由 --api / --proto 指定）
 └── template/             goctl 模板
 ```
 
@@ -89,7 +89,7 @@ GOPROXY=https://goproxy.cn GOSUMDB=off go install github.com/291700351/brick-go/
 
 ```bash
 cd ~/Projects/myapp
-brick api user                                          # 1. 建 api 服务（apps/user/api，首次会拉依赖）
+brick api user --api apis/user/v1/user.api              # 1. 建 api 服务（apps/user/api，首次会拉依赖）
 vi apps/user/api/internal/model/user.go                 # 2. 定义表结构
 make gen                                                # 3. 生成 query/dao/repo/svc（= brick gen）
 make all                                                # 4. 编译
@@ -101,11 +101,34 @@ make all                                                # 4. 编译
 两个建服务的子命令是同一套参数，只差生成什么：
 
 ```bash
-brick api user                          # apps/user/api
-brick rpc user                          # apps/user/contract + apps/user/rpc
-brick api order --root services         # services/order/api（不写死 apps 前缀）
-brick rpc order --root services         # services/order/{contract,rpc}
-brick api user --api files/apis/user.api --test
+brick api user --api apis/user/v1/user.api        # apps/user/api
+brick rpc user --proto apis/user/v1/user.proto    # apps/user/contract + apps/user/rpc
+brick api order --api apis/order/v1/order.api --root services
+brick rpc order --proto apis/order/v1/order.proto --root services
+brick api user --api apis/user/v1/user.api --test # 连带 handler/logic 测试
+```
+
+两个命令都必须给出描述文件：`--api` 指 `.api`，`--proto` 指 `.proto`。都不复制进服务目录，
+直接读你给的文件；只想先要个骨架时用 `--init-api` / `--init-proto`。
+
+### 透传 goctl 参数
+
+生成动作本身还是 `goctl api go` / `goctl rpc protoc`，brick 只负责把目录、模块、契约摆对。
+goctl 自己的开关从下面三个参数走，原样追加到命令末尾：
+
+| 参数 | 作用 |
+| --- | --- |
+| `--home <目录>` | 指定模板目录，等价 goctl `--home`；支持 `~` 和相对路径，会校验目录存在。给了就优先，不再自动探测项目的 `template/` |
+| `--style <名字>` | 透传 goctl `--style`（默认不传，用 goctl 的 `gozero`） |
+| `--goctl-arg <参数>` | 任意 goctl 参数，可重复，例如 `--goctl-arg=--type-group`、`--goctl-arg=-v` |
+
+`--template` 仍然保留，只是“在项目根下自动探测模板目录”的简写。命令行会把最终执行的
+`goctl ...` 完整打印出来，方便你复制出来单独调参：
+
+```bash
+brick api user --api apis/user/v1/user.api --home ~/.goctl-tpl --style gozero
+brick rpc user --proto apis/user/v1/user.proto --goctl-arg=--client=false
+brick api user --api apis/user/v1/user.api --test --goctl-arg=--type-group
 ```
 
 ### brick gen
@@ -153,37 +176,41 @@ brick deps -root services  # 换根目录
 
 ### brick rpc：协议契约 + rpc 服务
 
-原型是 `service` 那套 goctl 流程，但 pb 不塞进 rpc 服务模块，而是单独一个契约模块：
+proto 由你自己维护，brick **不生成、不复制**；pb 单独一个契约模块，只放 pb，不放 client 包装：
 
 ```
+apis/user/v1/user.proto                        ← 你的 proto（--proto 指定，brick 只读）
 apps/user/
-├── contract/   module usercontract   user.proto / pb / client.go   ← api 只依赖这个
-└── rpc/        module userrpc        etc/ internal/ user.go        ← 实现，api 不感知
+├── contract/   module usercontract   userv1/  ← api 只依赖这个
+└── rpc/        module userrpc        etc/ internal/ user.go
 ```
 
 ```bash
-brick rpc user                              # 生成示例 proto + 跑 goctl + 搬 pb + 接线
-brick rpc user --proto ../user.proto        # 已有 proto
-brick rpc user --force                      # 重跑（proto 改了以后）
-brick rpc user --no-tidy                    # 不联网，自己 tidy
+brick rpc user --proto apis/user/v1/user.proto   # 必填
+brick rpc user --init-proto                      # 没有 proto 时生成一份骨架
+brick rpc user --proto ... --force               # 目标目录已存在时强制重跑
+brick rpc user --proto ... --no-tidy             # 不联网，自己 tidy
 ```
 
-一条命令做了这些事：建两个 module（名字 `<域>contract` / `<域>rpc`）并登记进 `go.work`；写 proto；
-**在 rpc 模块根目录**跑 `goctl rpc protoc`（pb 生成到 `rpc/pb`）；把 `pb` 搬到 contract；
-把 rpc 里的 import 从 `<域>rpc/pb` 改成 `<域>contract/pb`；删掉 goctl 顺手生成的 client 桩目录；
-在 contract 里写 `client.go`；给 rpc 的 go.mod 补 `require + replace`；最后两个模块各跑一次 `GOWORK=off go mod tidy`。
+一条命令做了这些事：建两个 module（`<域>contract` / `<域>rpc`）并登记进 `go.work`；把 proto 复制到
+rpc 模块根（goctl 只认模块内的 proto 名），同时把 `go_package` 改成 `<域>contract/<域>v1`——**你的 proto 文件不改一个字节**；
+在 rpc 模块根跑 `goctl rpc protoc`（pb 生成到 `rpc/<域>v1`）；把 `<域>v1` 搬到 contract；删掉 goctl 顺手生成的
+client 桩目录；给 rpc 的 go.mod 补 `require + replace`；最后两个模块各跑一次 `GOWORK=off go mod tidy`。
 
-为什么非要在 rpc 模块根跑 goctl：它推 pb 的 import 用的是「zrpc 模块名 + GoOutput 相对路径」，
-从仓根或 contract 目录跑都会把 cwd 拼进去（实测生成 `<域>rpc/tmp/.../apps/<域>/contract/pb` 这类编不过的路径）。
-
-contract 的 `client.go` 是 api 侧唯一入口：
+pb 的 Go 包名是 `<域>v1`，和 proto 的 `package <域>.v1` 对齐，后面加 v2 不冲突。契约模块里没有 client 包装，
+所以调用方只需要 pb + zrpc：
 
 ```go
-c := usercontract.NewUserClient(svcCtx.UserRpc)   // svcCtx.UserRpc 是 zrpc.Client
+import userv1 "usercontract/userv1"
+
+c := userv1.NewUserClient(svcCtx.UserRpc.Conn())   // svcCtx.UserRpc 是 zrpc.Client
 ```
 
+为什么非要在 rpc 模块根跑 goctl：它推 pb 的 import 用的是「proto 里的 go_package」，从仓根或 contract 目录跑
+都会把 cwd 拼进去（实测生成 `<域>rpc/tmp/.../apps/<域>/contract/pb` 这类编不过的路径）。
+
 需要的工具：`goctl` v1.9.2、`protoc`、`protoc-gen-go`、`protoc-gen-go-grpc`。
-rpc 的 `internal/logic` 不会被重跑覆盖，dirty 的 proto 改动只影响 pb 与 server/main 骨架。
+rpc 的 `internal/logic` 不会被重跑覆盖，proto 改动只影响 pb 与 server/main 骨架。
 
 ### 改了骨架或模板要重新打包
 
@@ -200,19 +227,19 @@ cd cmd/brick && go generate ./...     # 等价 go run ./internal/pack -out scaff
 ### 发布到 GitHub（版本统一）
 
 仓库内开发靠 `go.work`，不打 tag 也能编；但**别的项目取用**必须靠 tag。
-`pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.2.2`），不再各自升版本：
+`pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.2.3`），不再各自升版本：
 
 | 用途 | tag |
 | --- | --- |
-| `go get .../pkg/xdao@v0.2.2` | `pkg/xdao/v0.2.2` |
-| `go install .../cmd/brick@v0.2.2` | `cmd/brick/v0.2.2` |
+| `go get .../pkg/xdao@v0.2.3` | `pkg/xdao/v0.2.3` |
+| `go install .../cmd/brick@v0.2.3` | `cmd/brick/v0.2.3` |
 
 一条命令打齐本机所有 tag、可选重置旧 tag、可选推远端：
 
 ```bash
 git push origin master                       # tag 必须指向已推送的提交
-./script/release.sh v0.2.2                   # 只打本机 tag（dry-run 可加 --dry-run）
-./script/release.sh v0.2.2 --reset --push     # 删旧 tag（本机+远端）并推送新 tag
+./script/release.sh v0.2.3                   # 只打本机 tag（dry-run 可加 --dry-run）
+./script/release.sh v0.2.3 --reset --push     # 删旧 tag（本机+远端）并推送新 tag
 ```
 
 脚本做的事：
@@ -337,11 +364,11 @@ zrpc.MustNewClient(c.UserRpc, zrpc.WithUnaryClientInterceptor(xrpc.UnaryClientIn
 ## 新建一个服务
 
 ```bash
-# 1) 写 api 定义（省略 --api 时读 files/apis/order.api，没有就生成示例）
-vim files/apis/order.api
+# 1) 写 api 定义（放你自己的位置，brick 只读不复制）
+vim apis/order/v1/order.api
 
 # 2) 生成（先建 module 并 go work use，再 goctl，顺序不能反）
-brick api order --test
+brick api order --api apis/order/v1/order.api --test
 ```
 
 产出直接可用：`config` 带 `DB` 段、`svc` 带 `DB/DAO/Transaction`、handler 一行、`main` 注册统一错误处理、四类测试（handler / logic / svc / 集成）。
@@ -350,7 +377,7 @@ brick api order --test
 
 ```bash
 cd apps/order/api
-goctl api go -api ../../../files/apis/order.api -dir . --home ../../../template --test
+goctl api go -api ../../../apis/order/v1/order.api -dir . --home ../../../template --test
 ```
 
 `--home` 必须指向仓库 `template/`，否则用的是 goctl 自带模板（没有 DB / dao / 事务 / 统一响应）。
@@ -433,24 +460,24 @@ page, err := svcCtx.UserRepo(ctx).
 别的项目 `go get` 它时 replace 会被忽略，依赖按 `require` 的版本从远端拉——所以被依赖的包必须真的打过 tag，
 否则报 `unknown revision`。
 
-tag 形式是 `<模块目录>/v<版本>`（Go 规范），版本全仓统一，例如 `pkg/xerr/v0.2.2`：
+tag 形式是 `<模块目录>/v<版本>`（Go 规范），版本全仓统一，例如 `pkg/xerr/v0.2.3`：
 
 ```bash
-make release v=v0.2.2                     # = script/release.sh v0.2.2
-make release v=v0.2.2 ARGS="--reset --push"  # 删旧 tag + 推远端
+make release v=v0.2.3                     # = script/release.sh v0.2.3
+make release v=v0.2.3 ARGS="--reset --push"  # 删旧 tag + 推远端
 ```
 
 别的服务里引用（版本号都写成同一个）：
 
 ```go
 require (
-	github.com/291700351/brick-go/pkg/xdao  v0.2.2
-	github.com/291700351/brick-go/pkg/xhttp v0.2.2
+	github.com/291700351/brick-go/pkg/xdao  v0.2.3
+	github.com/291700351/brick-go/pkg/xhttp v0.2.3
 )
 ```
 
 ```bash
-go get github.com/291700351/brick-go/pkg/xdao@v0.2.2
+go get github.com/291700351/brick-go/pkg/xdao@v0.2.3
 ```
 
 发布顺序：**先 `script/release.sh vX.Y.Z --push` 把 tag 推上去，再建服务/升级依赖**。

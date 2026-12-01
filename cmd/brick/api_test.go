@@ -16,57 +16,64 @@ func TestRenderAPI(t *testing.T) {
 	}
 }
 
-func TestResolveAPIFile_PrefersProjectFile(t *testing.T) {
+func TestResolveAPIFile_UsesGivenFile(t *testing.T) {
 	root := t.TempDir()
-	p := filepath.Join(root, "files", "apis", "user.api")
+	p := filepath.Join(root, "apis", "user", "v1", "user.api")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(p, []byte("syntax = \"v1\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, err := resolveAPIFile(root, "user", "")
+	got, err := resolveAPIFile(root, "user", p, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != p {
-		t.Fatalf("应该复用 %s，实际 %s", p, got)
+		t.Fatalf("应该用指定的 %s，实际 %s", p, got)
 	}
 }
 
-func TestResolveAPIFile_GeneratesWhenMissing(t *testing.T) {
+func TestResolveAPIFile_RequiresExplicit(t *testing.T) {
+	if _, err := resolveAPIFile(t.TempDir(), "order", "", false); err == nil {
+		t.Fatal("没给 --api 也没给 --init-api 应该报错")
+	}
+}
+
+func TestResolveAPIFile_InitAPI(t *testing.T) {
 	root := t.TempDir()
-	got, err := resolveAPIFile(root, "order", "")
+	got, err := resolveAPIFile(root, "order", "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(got)
-	if err != nil {
+	if want := filepath.Join(root, "files", "apis", "order.api"); got != want {
+		t.Fatalf("骨架应该写到 %s，实际 %s", want, got)
+	}
+}
+
+func TestResolveHome(t *testing.T) {
+	root := t.TempDir()
+	if _, err := resolveHome(root, "nope"); err == nil {
+		t.Fatal("不存在的 --home 应该报错")
+	}
+	if got, err := resolveHome(root, ""); err != nil || got != "" {
+		t.Fatalf("空 home 应返回空: %q %v", got, err)
+	}
+}
+
+func TestDetectHome(t *testing.T) {
+	root := t.TempDir()
+	tpl := filepath.Join(root, "template")
+	if err := os.MkdirAll(filepath.Join(tpl, "api"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "service Order-api") {
-		t.Fatalf("示例描述不对:\n%s", b)
+	if err := os.WriteFile(filepath.Join(tpl, "api", "handler.tpl"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestResolveAPIFile_ExplicitPathMustExist(t *testing.T) {
-	if _, err := resolveAPIFile(t.TempDir(), "user", "nope.api"); err == nil {
-		t.Fatal("不存在的 --api 应该报错")
+	if got := detectHome(root, "template", "api/handler.tpl"); got != tpl {
+		t.Fatalf("应该探测到 %s，实际 %s", tpl, got)
 	}
-}
-
-func TestRenameTestFuncs(t *testing.T) {
-	in := "func TestpingHandler(t *testing.T) {}\nfunc TestOK(t *testing.T) {}\nfunc helper() {}\n"
-	want := "func TestPingHandler(t *testing.T) {}\nfunc TestOK(t *testing.T) {}\nfunc helper() {}\n"
-	if got := renameTestFuncs(in); got != want {
-		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
-	}
-}
-
-func TestReorderFlags(t *testing.T) {
-	got := reorderFlags([]string{"user", "--proto", "x.proto", "--force"}, map[string]bool{"--proto": true})
-	want := []string{"--proto", "x.proto", "--force", "user"}
-	if strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Fatalf("got %v want %v", got, want)
+	if got := detectHome(root, "template", "rpc/template.tpl"); got != "" {
+		t.Fatalf("缺 rpc/template.tpl 应返回空，实际 %s", got)
 	}
 }

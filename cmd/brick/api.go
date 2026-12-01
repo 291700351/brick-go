@@ -1,7 +1,7 @@
 // brick api：建 api 服务（和 `brick rpc <域>` 对称），跑 goctl api go 生成骨架。
 //
-//	brick api user                      # apps/user/api，api 描述用 files/apis/user.api（没有就生成示例）
-//	brick api user --api files/apis/x.api --root services
+//	brick api user --api apis/user/v1/user.api   # apps/user/api，描述文件放你自己的位置
+//	brick api user --init-api                    # 没有描述文件时在 files/apis/<域>.api 生成一份骨架
 //
 // module 名 = <域>api，目录 = <root>/<域>/api；goctl 用项目里的 template 生成。
 package main
@@ -19,16 +19,21 @@ import (
 func runAPI(args []string) error {
 	fs := flag.NewFlagSet("brick api", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	apiPath := fs.String("api", "", "已有 .api 描述文件")
+	apiPath := fs.String("api", "", "你自己的 .api 描述文件路径（必填，除非用 --init-api 生成骨架）")
+	initAPI := fs.Bool("init-api", false, "没有描述文件时在 files/apis/<域>.api 生成一份骨架")
 	rootFlag := fs.String("root", "apps", "服务根目录")
 	force := fs.Bool("force", false, "目标目录已存在时也继续")
 	noTidy := fs.Bool("no-tidy", false, "不跑 go mod tidy")
-	tpl := fs.String("template", "template", "goctl 模板目录")
+	tpl := fs.String("template", "template", "模板目录（自动探测；显式 --home 优先）")
+	home := fs.String("home", "", "goctl 模板目录，透传 --home（支持 ~ 与相对路径）")
+	style := fs.String("style", "", "goctl 命名风格，透传 --style（默认 gozero）")
+	var goctlExtra stringList
+	fs.Var(&goctlExtra, "goctl-arg", "额外 goctl 参数，可重复，原样追加（如 --goctl-arg=--type-group）")
 	testFiles := fs.Bool("test", false, "生成测试文件（透传 goctl --test）")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "用法: brick api <领域> [--api 文件] [--root 目录] [--test] [--force] [--no-tidy]")
+		fmt.Fprintln(os.Stderr, "用法: brick api <领域> --api 文件 [--root 目录] [--home 模板目录] [--style gozero] [--goctl-arg 参数] [--test] [--force] [--no-tidy]")
 	}
-	if err := fs.Parse(reorderFlags(args, map[string]bool{"--api": true, "--root": true, "--template": true})); err != nil {
+	if err := fs.Parse(reorderFlags(args, map[string]bool{"--api": true, "--root": true, "--template": true, "--home": true, "--style": true, "--goctl-arg": true})); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
@@ -52,8 +57,8 @@ func runAPI(args []string) error {
 		return fmt.Errorf("%s 已存在且非空（确认覆盖请加 --force）", serviceDir)
 	}
 
-	// .api 描述：--api > files/apis/<域>.api > 自己生成一份
-	desc, err := resolveAPIFile(root, domain, *apiPath)
+	// .api 描述：--api 指定的；没有就报错（--init-api 才生成骨架，且只在 files/apis 下）
+	desc, err := resolveAPIFile(root, domain, *apiPath, *initAPI)
 	if err != nil {
 		return err
 	}
@@ -78,15 +83,16 @@ func runAPI(args []string) error {
 	if *testFiles {
 		cmdArgs = append(cmdArgs, "--test")
 	}
-	tplDir := filepath.Join(root, *tpl)
-	if isFile(filepath.Join(tplDir, "api", "handler.tpl")) {
-		cmdArgs = append(cmdArgs, "--home="+tplDir)
+	homeDir, err := resolveHome(root, *home)
+	if err != nil {
+		return err
 	}
-	cmd := exec.Command("goctl", cmdArgs...)
-	cmd.Dir = serviceDir
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("goctl 生成失败: %w", err)
+	if homeDir == "" {
+		homeDir = detectHome(root, *tpl, "api/handler.tpl")
+	}
+	g := goctlOpts{home: homeDir, style: *style, extra: goctlExtra}
+	if err := runGoctl(serviceDir, g.apply(cmdArgs)); err != nil {
+		return err
 	}
 	if *testFiles {
 		// goctl 生成的测试叫 TestpingHandler，go vet 会报 malformed name。
@@ -105,7 +111,7 @@ func runAPI(args []string) error {
 		}
 	}
 
-	printAPINext(os.Stdout, domain, mod)
+	printAPINext(os.Stdout, domain, mod, desc)
 	return nil
 }
 
@@ -146,7 +152,7 @@ func renameTestFuncs(src string) string {
 }
 
 // resolveAPIFile 找/造 .api 描述：显式指定的优先，其次项目的 files/apis/<域>.api。
-func resolveAPIFile(root, domain, given string) (string, error) {
+func resolveAPIFile(root, domain, given string, initAPI bool) (string, error) {
 	if given != "" {
 		abs, err := filepath.Abs(given)
 		if err != nil {
@@ -157,17 +163,17 @@ func resolveAPIFile(root, domain, given string) (string, error) {
 		}
 		return abs, nil
 	}
-	p := filepath.Join(root, "files", "apis", domain+".api")
-	if isFile(p) {
-		return p, nil
+	if !initAPI {
+		return "", errors.New("没有 api 描述文件：用 --api 指定你自己的 .api 文件，或用 --init-api 生成一份骨架")
 	}
+	p := filepath.Join(root, "files", "apis", domain+".api")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(p, []byte(renderAPI(domain)), 0o644); err != nil {
 		return "", err
 	}
-	fmt.Fprintln(os.Stderr, "生成示例描述:", p)
+	fmt.Fprintln(os.Stderr, "   生成骨架描述:", p)
 	return p, nil
 }
 
@@ -199,14 +205,15 @@ service %s-api {
 `, title, domain, title)
 }
 
-func printAPINext(w *os.File, domain, mod string) {
+func printAPINext(w *os.File, domain, mod, desc string) {
 	fmt.Fprintf(w, `
 完成: %s/api（module %s），goctl 已生成 handler/logic/route/config
+api 描述: %s（不复制，直接读你的文件）
 
 下一步:
   1. 定义表：创建 internal/model/*.go
   2. brick gen          # 生成 query/dao/repo/svc
   3. make all           # 编译
-  4. 需要 rpc 给别的服务用：brick rpc %s
-`, domain, mod, domain)
+  4. 需要 rpc 给别的服务用：brick rpc %s --proto <你的 proto>
+`, domain, mod, desc, domain)
 }
