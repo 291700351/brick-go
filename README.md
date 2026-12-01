@@ -400,7 +400,7 @@ make gen
 
 | 文件 | 作用 |
 | --- | --- |
-| `handler.tpl` | 一行 `xhttp.Bind*`，无重复骨架 |
+| `handler.tpl` | 一行 `xhttp.Bind*`（无 returns 的接口走 `BindNoResp` / `BindEmptyNoResp`），无重复骨架 |
 | `handler_test.tpl` | httptest 断言 `code`，有请求体才生成"非法 body"用例 |
 | `logic.tpl` / `logic_test.tpl` | logic 骨架；测试默认 `t.Skip`，补完 mock 再放开 |
 | `routes.tpl` / `middleware.tpl` | 路由与中间件 |

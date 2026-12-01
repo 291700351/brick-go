@@ -18,5 +18,5 @@ import (
 
 {{if .HasDoc}}{{.Doc}}{{end}}
 func {{.HandlerName}}(svcCtx *svc.ServiceContext) http.HandlerFunc {
-	return {{if .HasRequest}}{{if .HasResp}}xhttp.BindJSON(svcCtx, {{.LogicName}}.New{{.LogicType}}, (*{{.LogicName}}.{{.LogicType}}).{{.Call}}){{else}}xhttp.Bind(svcCtx, {{.LogicName}}.New{{.LogicType}}, (*{{.LogicName}}.{{.LogicType}}).{{.Call}}){{end}}{{else}}{{if .HasResp}}xhttp.BindGet(svcCtx, {{.LogicName}}.New{{.LogicType}}, (*{{.LogicName}}.{{.LogicType}}).{{.Call}}){{else}}xhttp.BindEmpty(svcCtx, {{.LogicName}}.New{{.LogicType}}, (*{{.LogicName}}.{{.LogicType}}).{{.Call}}){{end}}{{end}}
+	return {{if .HasRequest}}{{if .HasResp}}xhttp.BindJSON(svcCtx, {{.LogicName}}.New{{.LogicType}}, (*{{.LogicName}}.{{.LogicType}}).{{.Call}}){{else}}xhttp.BindNoResp(svcCtx, {{.LogicName}}.New{{.LogicType}}, (*{{.LogicName}}.{{.LogicType}}).{{.Call}}){{end}}{{else}}{{if .HasResp}}xhttp.BindGet(svcCtx, {{.LogicName}}.New{{.LogicType}}, (*{{.LogicName}}.{{.LogicType}}).{{.Call}}){{else}}xhttp.BindEmptyNoResp(svcCtx, {{.LogicName}}.New{{.LogicType}}, (*{{.LogicName}}.{{.LogicType}}).{{.Call}}){{end}}{{end}}
 }

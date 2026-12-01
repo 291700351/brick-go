@@ -16,9 +16,9 @@ goctl 生成的 handler 骨架在每个接口都复制一遍"解析 → new logi
 | 请求体 | 响应体 | 函数 | 典型场景 |
 | --- | --- | --- | --- |
 | 有 | 有 | `HandleJSON` / `BindJSON` | POST/PUT 返回数据 |
-| 有 | 无 | `Handle` / `Bind` | 删除、状态变更 |
+| 有 | 无 | `Handle` / `BindNoResp` | 删除、状态变更（logic 只返回 error） |
 | 无 | 有 | `HandleGet` / `BindGet` | `GET /xxx/info` |
-| 无 | 无 | `HandleEmpty` / `BindEmpty` | 登出、ping |
+| 无 | 无 | `HandleEmpty` / `BindEmptyNoResp` | 登出、ping |
 
 `Handle*` 只接"解析 + 调用 + 写响应"的回调：
 
@@ -41,6 +41,10 @@ func LoginHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 ```
 
 `template/api/handler.tpl` 生成的就是后者，新接口只有 1 行、没有重复骨架。
+
+**无响应体的接口用 `BindNoResp` / `BindEmptyNoResp`**：goctl 对没写 `returns` 的接口生成的是
+`func (l *X) M(req *types.Req) error`，和 `Bind` 要求的 `(Resp, error)` 对不上，直接编译失败。
+`Bind` / `BindEmpty` 保留下来只兼容"logic 有返回值但接口忽略"的老代码。
 
 行为统一在 `Handle*` 里，`Bind*` 只是它的薄包装：
 

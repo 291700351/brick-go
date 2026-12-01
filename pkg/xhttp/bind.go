@@ -25,7 +25,8 @@ func BindJSON[S, L, Req, Resp any](
 	}
 }
 
-// Bind 有请求体、无响应体（删除、状态变更这类只关心 err）。
+// Bind 有请求体、响应被忽略的变体：call 仍是 (Resp, error)，用于 logic 有返回值
+// 但接口不想要的场景。goctl 没写 returns 的接口请用 BindNoResp，否则编译不过。
 func Bind[S, L, Req, Resp any](
 	svcCtx *S,
 	newLogic func(ctx context.Context, svcCtx *S) *L,
@@ -52,7 +53,7 @@ func BindGet[S, L, Resp any](
 	}
 }
 
-// BindEmpty 无请求体、无响应体。
+// BindEmpty 无请求体、响应被忽略的变体。goctl 没写 returns 的接口请用 BindEmptyNoResp。
 func BindEmpty[S, L, Resp any](
 	svcCtx *S,
 	newLogic func(ctx context.Context, svcCtx *S) *L,
@@ -62,6 +63,37 @@ func BindEmpty[S, L, Resp any](
 		HandleEmpty(w, r, func(ctx context.Context) error {
 			_, err := call(newLogic(ctx, svcCtx))
 			return err
+		})
+	}
+}
+
+// BindNoResp 有请求体、无响应体，对应 goctl 里没写 returns 的接口：
+// 生成的 logic 签名是 func(*L, *Req) error（没有 Resp 返回值）。
+//
+// 这正是 handler.tpl 的无响应分支要用的函数：用 Bind 绑这种 logic 会编译失败，
+// 因为 Bind 的 call 参数要求 (Resp, error)。
+func BindNoResp[S, L, Req any](
+	svcCtx *S,
+	newLogic func(ctx context.Context, svcCtx *S) *L,
+	call func(*L, *Req) error,
+) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		Handle(w, r, func(ctx context.Context, req *Req) error {
+			return call(newLogic(ctx, svcCtx), req)
+		})
+	}
+}
+
+// BindEmptyNoResp 无请求体、无响应体，对应既没 (req) 也没 returns 的接口：
+// logic 签名是 func(*L) error。
+func BindEmptyNoResp[S, L any](
+	svcCtx *S,
+	newLogic func(ctx context.Context, svcCtx *S) *L,
+	call func(*L) error,
+) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		HandleEmpty(w, r, func(ctx context.Context) error {
+			return call(newLogic(ctx, svcCtx))
 		})
 	}
 }
