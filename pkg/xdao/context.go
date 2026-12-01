@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 
 	"gorm.io/gorm"
+
+	"github.com/291700351/brick-go/pkg/xerr"
 )
 
 // defaultDB 是进程内的默认连接池。MustNew 会注册它，brick gen 生成的
@@ -93,4 +95,32 @@ func DBFrom(ctx context.Context, fallback *gorm.DB) *gorm.DB {
 // DB 事务优先，否则用默认连接池。
 func DB(ctx context.Context) *gorm.DB {
 	return DBFrom(ctx, Default())
+}
+
+// RunTx 是业务唯一需要的事务入口：已经在事务里就复用外层（不嵌套 savepoint），
+// 否则用当前连接起一个事务，并把事务句柄绑进回调的 ctx。
+//
+// 回调里用 repo.NewXxxRepo(ctx) 构造出来的 repo 自动落到这个事务上：
+//
+//	err := xdao.RunTx(ctx, func(ctx context.Context) error {
+//		r := repo.NewOrderRepo(ctx)
+//		if err := r.Create(&order); err != nil {
+//			return err
+//		}
+//		_, err := r.UpdatesById(order.Id, map[string]any{"status": 2})
+//		return err
+//	})
+//
+// 回调返回 error 时回滚；panic 也会回滚（gorm Transaction 内置 recover 后重抛）。
+func RunTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if _, ok := TxFrom(ctx); ok {
+		return fn(ctx)
+	}
+	db := DB(ctx)
+	if db == nil {
+		return xerr.New(xerr.CodeInternal, "数据库未初始化：先 xdao.Init(cfg) 或用 xdao.SetDefault(db)")
+	}
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(WithTx(ctx, tx))
+	})
 }

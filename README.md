@@ -260,16 +260,25 @@ HTTP
 | repo | 缓存/DB/远程编排、字段裁剪 | 处理 HTTP 语义、返回 `types.XxxResp` |
 | dao.Session | 按表给出 `ChainDao` | 写业务条件（那是 repo 的事） |
 
-事务用 ctx 承载，不用把 `tx` 一路透传：
+事务用 ctx 承载，不用把 `tx` 一路透传，也不需要 `ServiceContext.Transaction`：
 
 ```go
-err := xdao.Tx(ctx, xdao.DB(ctx), func(tx *gorm.DB) error {
-    // 回调里的 ctx 已绑定事务：之后 NewXxxRepo(ctx) 全部落到同一个事务
-    ctx = xdao.WithTx(ctx, tx)
-    _, err := repo.NewUserRepo(ctx).UpdatesById(id, map[string]any{"status": 2})
+err := xdao.RunTx(l.ctx, func(ctx context.Context) error {
+    r := repo.NewOrderRepo(ctx)          // 回调里的 ctx 已绑事务，repo 自动跟随
+    if err := r.Create(&order); err != nil {
+        return err
+    }
+    _, err := r.UpdatesById(order.Id, map[string]any{"status": 2})
     return err
 })
 ```
+
+三条规则：
+
+- **repo 必须在事务回调里构造**：`NewXxxRepo(ctx)` 在构造时 `dao.From(ctx)` 就定下连接，事务外先建好再传进去不会生效。
+- **嵌套调用直接复用外层**：`RunTx` 发现 ctx 里已有事务就只执行回调，不新开 savepoint；service 方法之间互调不用再传 tx。
+- **底层原语是 `xdao.Tx(ctx, db, fn)`**：它只开事务不改 ctx，只有自己控制连接时才直接用；日常业务一律 `RunTx`。
+- 回调返回 error 或 panic 都回滚；提交成功才返回 nil。
 
 ### 登录态
 
@@ -321,7 +330,7 @@ goctl rpc protoc user.proto --go_out=./pb --go_opt=paths=source_relative \
 
 - `main` 注册 `xrpc.UnaryServerInterceptor()`：panic 兜成 `Internal`、requestId 进 ctx（`xctx.RequestId`）、失败打日志
 - `internal/config` 带 `DB` 段（与 api 完全同名字段），`Dsn` 留空就不连库
-- `internal/svc` 持有 `*gorm.DB`，`DBFrom(ctx)` 自动落到事务、`Transaction(ctx, fn)` 复用外层事务
+- `internal/svc` 只放配置；DB 由 `xdao.Init` 注册成懒连接，事务统一 `xdao.RunTx(ctx, fn)`，repo 在回调里构造
 - `internal/logic` 里业务错误直接 `return nil, xerr.New(xerr.CodeNotFound, "xxx 不存在")`，不用自己拼 status
 
 错误码映射（`pkg/xrpc` 双向映射，客户端拿到仍是 `*xerr.Error`）：

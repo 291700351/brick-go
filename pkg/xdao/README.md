@@ -215,3 +215,15 @@ cd pkg/xdao && go test -cover ./...
 
 `ChainDao` 的行为需要 `gorm/gen` 生成的 DO 类型与真实 MySQL，pkg 内造不出这个类型，
 所以由服务的集成测试覆盖（`apps/user/api/user-api_test.go`，DSN 为占位值时自动跳过）。
+
+## 事务：`RunTx`
+
+```go
+err := xdao.RunTx(ctx, func(ctx context.Context) error {
+    return repo.NewOrderRepo(ctx).Create(&order) // ctx 里已绑事务
+})
+```
+
+- 外层已有事务时直接复用，不嵌套；
+- 没有连接池时返回 `xerr.CodeInternal`，不会 panic；
+- 底层原语 `xdao.Tx(ctx, db, fn)` 只开事务不改 ctx，一般不用。
