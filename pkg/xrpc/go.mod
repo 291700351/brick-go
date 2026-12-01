@@ -3,8 +3,8 @@ module github.com/291700351/brick-go/pkg/xrpc
 go 1.27.3
 
 require (
-	github.com/291700351/brick-go/pkg/xctx v0.2.5
-	github.com/291700351/brick-go/pkg/xerr v0.2.5
+	github.com/291700351/brick-go/pkg/xctx v0.3.0
+	github.com/291700351/brick-go/pkg/xerr v0.3.0
 	github.com/zeromicro/go-zero v1.11.0
 	google.golang.org/grpc v1.85.0
 )
