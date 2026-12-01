@@ -77,16 +77,20 @@ func (*Order) TableName() string { return "orders" }
 
 ## 生成物：Session → ChainDao
 
-每张表的 DO 与查询接口由 `gorm.io/gen` 生成（本仓库用 `tools/gen` 统一跑，见 [tools/gen/README](../../tools/gen/README.md)）。
+每张表的 DO 与查询接口由 `gorm.io/gen` 生成，生成引擎在 `pkg/xgen`，项目里跑 `brick gen`
+（`make gen`）即可，不要手写也不要复制 xgen 源码。
 服务里拿到的是 `dao.Session`，一次请求一个，绑定该请求的 ctx：
 
 ```go
-s := svcCtx.DAO(ctx)                        // 事务里自动落事务，否则走连接池
+s := dao.From(ctx)                          // 事务里自动落事务，否则走 xdao 默认池
 r := s.User()                               // *xdao.ChainDao[model.User, query.IUserDo]
 
 u, err := r.FindById(id)                          // 查不到 → nil, nil
 list, err := r.Where(q.User.Status.Eq(1)).Find()  // 条件用 DO 里的类型安全字段
 ```
+
+业务代码一般连 `dao.Session` 都不碰，直接用 gen 出来的 `repo.NewUserRepo(ctx)`；
+事务用 `xdao.RunTx`，回调里构造的 repo 自动跟随。
 
 手工构造（不在服务里时）：
 

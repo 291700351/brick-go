@@ -34,7 +34,7 @@ type ServiceContext struct {
 
 func NewServiceContext(c {{.config}}) *ServiceContext {
 	// Init 只登记配置、不建立连接：纯转发 rpc 的服务不配 DB.Dsn 也能启动，
-	// 第一次真正用到 DAO / Transaction（brick gen 生成的那些）时才连库。
+	// 第一次真正用到 DAO / RunTx（brick gen 生成的那些）时才连库。
 	// 多库场景用 xdao.SetDefault(db) 显式指定当前要用的那个。
 	xdao.Init(xdao.Config{
 		Dsn:             c.DB.Dsn,

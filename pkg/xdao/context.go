@@ -11,9 +11,9 @@ import (
 	"github.com/291700351/brick-go/pkg/xerr"
 )
 
-// defaultDB 是进程内的默认连接池。MustNew 会注册它，brick gen 生成的
-// svc.DAO / svc.Transaction 从它取连接，这样"模板铺的 svc"和"gen 生成的 svc"
-// 之间不需要字段契约，老项目跑一次 gen 就能编译。
+// defaultDB 是进程内的默认连接池。Init / MustNew / SetDefault 都会登记它，
+// brick gen 生成的 dao.From(ctx) 与 RunTx 从这里取连接——ServiceContext 里
+// 不再持有 *gorm.DB，repo 只吃 ctx。
 //
 // 单库单服务是常态；多库或测试里要换库，用 SetDefault 显式指定。
 var defaultDB atomic.Pointer[gorm.DB]
@@ -84,7 +84,7 @@ func TxFrom(ctx context.Context) (*gorm.DB, bool) {
 	return tx, ok && tx != nil
 }
 
-// DBFrom 事务优先，否则用 fallback（通常是 ServiceContext.DB）。
+// DBFrom 事务优先，否则用 fallback（调用方自己的连接，比如多库场景）。
 func DBFrom(ctx context.Context, fallback *gorm.DB) *gorm.DB {
 	if tx, ok := TxFrom(ctx); ok {
 		return tx

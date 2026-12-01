@@ -10,6 +10,8 @@ import (
 	"api/internal/query"
 
 	"github.com/291700351/brick-go/pkg/xdao"
+
+	"gorm.io/gorm"
 )
 
 // Session 一次请求一个，绑定该请求的 ctx：有事务走事务，否则走连接池。
@@ -20,6 +22,20 @@ type Session struct {
 
 func NewSession(ctx context.Context, q *query.Query) *Session {
 	return &Session{ctx: ctx, q: q}
+}
+
+// From 取当前请求的 dao：ctx 里有事务就用事务，否则用 xdao 的默认连接池（懒连接）。
+// repo 层已经用它，业务代码通常不用直接调；自定义查询里需要 Session 时可以用。
+func From(ctx context.Context) *Session {
+	return FromDB(ctx, xdao.DB(ctx))
+}
+
+// FromDB 用指定连接构造 Session：单测换库、或一次性任务要传自己的 *gorm.DB 时用。
+func FromDB(ctx context.Context, db *gorm.DB) *Session {
+	if db == nil {
+		panic("brick: 数据库未初始化——检查是否调用了 xdao.Init / xdao.SetDefault，或 DB.Dsn 是否为空")
+	}
+	return NewSession(ctx, query.Use(db))
 }
 
 // Query 给 dao 层手写方法拼条件用；repo 层不要碰它。

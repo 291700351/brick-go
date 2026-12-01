@@ -10,7 +10,7 @@ help:
 	@echo "make vet      # 逐个模块 go vet ./..."
 	@echo "make fmt      # gofmt -w 全仓 .go"
 	@echo "make tidy     # 逐个模块 go mod tidy"
-	@echo "make gen      # brick gen：扫描各服务 model，生成 dao / repo / svc"
+	@echo "make gen      # brick gen：扫描各服务 model，生成 query / dao / repo"
 	@echo "make example  # 起 apps/user/api（需 MySQL）"
 	@echo "make cli      # 构建 cmd/brick（脚手架 CLI）到 bin/brick"
 	@echo "make release m=pkg/xerr v=v0.1.1   # 打子模块 tag"

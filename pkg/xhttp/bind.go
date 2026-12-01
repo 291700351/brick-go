@@ -25,7 +25,10 @@ func BindJSON[S, L, Req, Resp any](
 	}
 }
 
-// Bind 有请求体、响应被忽略的变体：call 仍是 (Resp, error)，用于 logic 有返回值
+// Bind 有请求体、响应被忽略的变体。
+//
+// Deprecated: goctl 没写 returns 的接口用 BindNoResp；只有在 logic 确实返回
+// (Resp, error) 而又不想回传响应时才用它。：call 仍是 (Resp, error)，用于 logic 有返回值
 // 但接口不想要的场景。goctl 没写 returns 的接口请用 BindNoResp，否则编译不过。
 func Bind[S, L, Req, Resp any](
 	svcCtx *S,
@@ -53,7 +56,9 @@ func BindGet[S, L, Resp any](
 	}
 }
 
-// BindEmpty 无请求体、响应被忽略的变体。goctl 没写 returns 的接口请用 BindEmptyNoResp。
+// BindEmpty 无请求体、响应被忽略的变体。
+//
+// Deprecated: 无返回值的接口用 BindEmptyNoResp。。goctl 没写 returns 的接口请用 BindEmptyNoResp。
 func BindEmpty[S, L, Resp any](
 	svcCtx *S,
 	newLogic func(ctx context.Context, svcCtx *S) *L,

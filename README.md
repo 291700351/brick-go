@@ -3,7 +3,7 @@
 go-zero + gorm/gen 的 API 服务基座。把"每次开新项目都要重写一遍"的东西固化下来：
 
 - **统一协议**：响应体固定 `{code,msg,data,requestId}`，错误码分区，框架内部错误也归一化
-- **自动生成**：`make gen` 扫描 model，生成 `query` / `dao.Session` / `repo` / `svc` 访问器，一张表零手写
+- **自动生成**：`make gen` 扫描 model，生成 `query` / `dao.Session` / `repo`，一张表零手写
 - **goctl 模板**：`template/api` 里的模板自带 DB 初始化、事务、统一响应，`goctl --home template` 直接产出可运行服务
 - **可独立依赖的基础库**：`pkg/*` 各自一个 module，独立打 tag，别的项目 `go get` 单个包就行
 
@@ -204,12 +204,12 @@ cd cmd/brick && go generate ./...     # 等价 go run ./internal/pack -out scaff
 ### 发布到 GitHub（版本统一）
 
 仓库内开发靠 `go.work`，不打 tag 也能编；但**别的项目取用**必须靠 tag。
-`pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.2.5`），不再各自升版本：
+`pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.3.4`），不再各自升版本：
 
 | 用途 | tag |
 | --- | --- |
-| `go get .../pkg/xdao@v0.2.5` | `pkg/xdao/v0.2.5` |
-| `go install .../cmd/brick@v0.2.5` | `cmd/brick/v0.2.5` |
+| `go get .../pkg/xdao@v0.3.4` | `pkg/xdao/v0.3.4` |
+| `go install .../cmd/brick@v0.3.4` | `cmd/brick/v0.3.4` |
 
 一条命令打齐本机所有 tag、可选重置旧 tag、可选推远端：
 
@@ -444,7 +444,7 @@ make release v=v0.2.5 ARGS="--reset --push"  # 删旧 tag + 推远端
 
 ```go
 require (
-	github.com/291700351/brick-go/pkg/xdao  v0.2.5
+	github.com/291700351/brick-go/pkg/xdao  v0.3.4
 	github.com/291700351/brick-go/pkg/xhttp v0.3.4
 )
 ```
@@ -481,7 +481,7 @@ tag 还没上线就会拉不到。
 | 重新生成后 handler 没变 | goctl 对已存在文件是 `exists, ignored generation`，删掉目标文件再生成，或先 scaffold 到临时目录再拷 |
 | 示例服务起不来 | `etc/user-api.yaml` 的 `DB.Dsn` 还是 `CHANGE_ME`，改成真实 MySQL |
 | 改了 model 但 dao 没更新 | 忘了 `make gen`；生成器只认 `apps/*/*/internal/model` 下的导出 struct |
-| `make gen` 说「没有找到带 internal/model 的服务」 | 服务刚 scaffold、还没写 model；`internal/dao` 与 `internal/query` 是生成的，没有模型就不会生成，`svc` 也就编译不过 |
+| `make gen` 说「没有找到带 internal/model 的服务」 | 服务刚 scaffold、还没写 model；`internal/dao` 与 `internal/query` 是生成的，没有模型就不会生成，引用它们的代码编译不过 |
 | `no matching versions for query "latest"` / sumdb 404 | 代理没索引新 tag，或 `sum.golang.org` 还没收录。跑 `brick deps`（会补阿里云镜像 + 只跳过自家模块的 sumdb），或手动 `GOPROXY=https://mirrors.aliyun.com/goproxy,direct GONOSUMDB='github.com/291700351/*' go mod tidy` |
 | `pkg/xctx@v0.1.1 ... declares its path as github.com/icelee/...` | 用了改名前的旧 tag：`brick deps` 会先摘掉旧 require 再按新版本装；手工修就是 `go mod edit -droprequire` 后重新 `go get` |
 

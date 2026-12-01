@@ -2,7 +2,7 @@
 // goctl 1.9.2
 //
 // 集成测试：起真服务（真端口、真 svc、真 DB），断言框架层也被 xresp 归一化。
-// 未配置 DB.Dsn 时跳过：NewServiceContext 会连库。
+// 未配置 DB.Dsn 时跳过：xdao 是懒连接，但真请求会连库。
 
 package main
 
@@ -31,7 +31,7 @@ func TestServerIntegration(t *testing.T) {
 
 	// 脚手架里的 Dsn 是占位值，真连库会 panic，先跳过
 	if c.DB.Dsn == "" || strings.Contains(c.DB.Dsn, "CHANGE_ME") {
-		t.Skip("未配置真实 DB.Dsn，跳过集成测试：NewServiceContext 会连库")
+		t.Skip("未配置真实 DB.Dsn，跳过集成测试：真请求会连库")
 	}
 
 	// 先借一个空闲端口再还回去，避免和本地已起的服务撞车

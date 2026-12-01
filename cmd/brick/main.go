@@ -48,7 +48,7 @@ func usage() {
 
 用法:
   brick new <目标目录> <module 前缀> [选项]   建新项目（只带模板与脚本，基础库走 go.mod）
-  brick gen [选项] [模块目录...]              扫描各服务 internal/model，生成 query/dao/repo/svc
+  brick gen [选项] [模块目录...]              扫描各服务 internal/model，生成 query/dao/repo
   brick deps [-root apps]                     给已有项目钉住 pkg 版本并 tidy（修依赖解析失败）
   brick completion <shell>                    输出 bash/zsh/fish 补全脚本
 

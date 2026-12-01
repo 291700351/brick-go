@@ -38,7 +38,14 @@ type UserRepo struct {
 	remote UserRemote
 }
 
-func NewUserRepo(ctx context.Context, d *dao.Session) *UserRepo {
+// NewUserRepo 只依赖 ctx：事务走 ctx 里绑的，否则用 xdao 默认连接池。
+// 不经过 ServiceContext，logic 里直接 repo.NewUserRepo(l.ctx) 就行。
+func NewUserRepo(ctx context.Context) *UserRepo {
+	return NewUserRepoWithDAO(ctx, dao.From(ctx))
+}
+
+// NewUserRepoWithDAO 用指定 dao 构造：单测换库、或复用同一 Session 时用。
+func NewUserRepoWithDAO(ctx context.Context, d *dao.Session) *UserRepo {
 	return &UserRepo{ctx: ctx, dao: d}
 }
 

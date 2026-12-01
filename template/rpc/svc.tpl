@@ -8,12 +8,7 @@
 package svc
 
 import (
-	"context"
-
 	{{.imports}}
-
-	"github.com/291700351/brick-go/pkg/xdao"
-	"gorm.io/gorm"
 )
 
 // ServiceContext 全局依赖容器：只放长生命周期的东西（配置）。
@@ -25,10 +20,4 @@ type ServiceContext struct {
 func NewServiceContext(c config.Config) *ServiceContext {
 	// 连接池由 main 里的 xdao.Init 登记，是懒连接：不用库的服务启动时不会连库。
 	return &ServiceContext{Config: c}
-}
-
-// DBFrom 当前 ctx 里的连接：在事务里就是事务句柄，否则取懒连接的默认池。
-// logic 里统一用它，事务才不会漏；纯转发服务不要调它。
-func (s *ServiceContext) DBFrom(ctx context.Context) *gorm.DB {
-	return xdao.DB(ctx)
 }

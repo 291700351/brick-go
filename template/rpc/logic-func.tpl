@@ -4,7 +4,7 @@ func (l *{{.logicName}}) {{.method}} ({{if .hasReq}}in {{.request}}{{if .stream}
 	//
 	// 业务错误直接返回 *xerr.Error，别再自己拼 status：
 	//   return nil, xerr.New(xerr.CodeNotFound, "xxx 不存在")
-	// 需要库：l.svcCtx.DBFrom(l.ctx)（事务里会自动落到 tx）
+	// 需要库：repo.NewXxxRepo(l.ctx)（brick gen 生成；事务里会自动落到 tx）
 	// 需要请求 id：xctx.RequestId(l.ctx)
 
 	return {{if .hasReply}}&{{.responseType}}{},{{end}} nil

@@ -99,7 +99,7 @@ normalize_versions() {
 	for f in README.md pkg/*/README.md; do
 		[ -f "$f" ] || continue
 		TARGET="$target" perl -pi -e 's#(brick-go/pkg/[a-z]+@)v[0-9]+\.[0-9]+\.[0-9]+#${1}$ENV{TARGET}#g' "$f"
-		TARGET="$target" perl -pi -e 's#(brick-go/pkg/[a-z]+ )v[0-9]+\.[0-9]+\.[0-9]+#${1}$ENV{TARGET}#g' "$f"
+		TARGET="$target" perl -pi -e 's#(brick-go/pkg/[a-z]+\s+)v[0-9]+\.[0-9]+\.[0-9]+#${1}$ENV{TARGET}#g' "$f"
 	done
 }
 
