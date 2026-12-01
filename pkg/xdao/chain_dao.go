@@ -547,12 +547,9 @@ func TranslateGormErr(err error) error {
 	}
 }
 
-// Tx 事务模板。fn 里必须 query.Use(tx) 重新取 q 再 NewRepo：
-//
-//	err := xdao.Tx(ctx, svc.DB, func(tx *gorm.DB) error {
-//		q := query.Use(tx)
-//		return xdao.NewRepo(q.Order.WithContext(ctx), q.Order.ID).Create(&order)
-//	})
+// Tx 是最底层的事务原语：直接在一个 *gorm.DB 上开事务，不改 ctx。
+// 业务代码用 RunTx（自动复用外层事务、自动把 tx 绑进 ctx，repo 自动跟随）；
+// 只有自己控制连接、或写底层工具时才直接调 Tx。
 func Tx(ctx context.Context, db *gorm.DB, fn func(tx *gorm.DB) error) error {
 	return db.WithContext(ctx).Transaction(fn)
 }

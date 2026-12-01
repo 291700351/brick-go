@@ -76,8 +76,8 @@ q := query.Q.User
 _, err = r.Query().Where(q.Status.Eq(1)).Order(q.CreatedAt.Desc()).Page(&page, &size)
 ```
 
-事务：`xdao.Tx(ctx, xdao.DB(ctx), func(tx *gorm.DB) error { ctx = xdao.WithTx(ctx, tx); ... })`，
-回调里再用 `repo.NewUserRepo(ctx)` 就落到同一事务。
+事务：`xdao.RunTx(ctx, func(ctx context.Context) error { ... })`——回调里用
+`repo.NewUserRepo(ctx)` 构造的 repo 自动落到这个事务；外层已有事务会直接复用，不嵌套。
 
 ## 版本与补全
 

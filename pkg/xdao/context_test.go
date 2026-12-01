@@ -35,3 +35,27 @@ func TestDefaultAndTxContext(t *testing.T) {
 		t.Fatalf("DBFrom 应返回 fallback")
 	}
 }
+
+func TestRunTx_ReuseOuterTx(t *testing.T) {
+	tx := &gorm.DB{}
+	ctx := WithTx(context.Background(), tx)
+
+	called := false
+	err := RunTx(ctx, func(inner context.Context) error {
+		called = true
+		if got, ok := TxFrom(inner); !ok || got != tx {
+			t.Fatalf("外层已有事务，RunTx 不应新开，且 ctx 里应保留原事务")
+		}
+		return nil
+	})
+	if err != nil || !called {
+		t.Fatalf("RunTx 复用路径失败: err=%v called=%v", err, called)
+	}
+}
+
+func TestRunTx_NoDB(t *testing.T) {
+	SetDefault(nil)
+	if err := RunTx(context.Background(), func(context.Context) error { return nil }); err == nil {
+		t.Fatal("没有连接池时应该报错，而不是 panic")
+	}
+}
