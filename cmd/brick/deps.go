@@ -34,7 +34,7 @@ const (
 var pkgFallback = unifiedVersionMap(pkgVersion)
 
 // pkgVersion 是当前统一发布版本；与 script/release.sh 打的 tag 保持一致。
-const pkgVersion = "v0.3.0"
+const pkgVersion = "v0.3.1"
 
 // unifiedVersionMap 把统一版本铺到每个 pkg 模块上。
 func unifiedVersionMap(v string) map[string]string {

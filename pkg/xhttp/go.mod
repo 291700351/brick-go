@@ -3,10 +3,10 @@ module github.com/291700351/brick-go/pkg/xhttp
 go 1.27.3
 
 require (
-	github.com/291700351/brick-go/pkg/xctx v0.3.0
-	github.com/291700351/brick-go/pkg/xerr v0.3.0
-	github.com/291700351/brick-go/pkg/xjwt v0.3.0
-	github.com/291700351/brick-go/pkg/xresp v0.3.0
+	github.com/291700351/brick-go/pkg/xctx v0.3.1
+	github.com/291700351/brick-go/pkg/xerr v0.3.1
+	github.com/291700351/brick-go/pkg/xjwt v0.3.1
+	github.com/291700351/brick-go/pkg/xresp v0.3.1
 	github.com/zeromicro/go-zero v1.6.6
 )
 
