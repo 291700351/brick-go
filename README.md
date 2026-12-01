@@ -442,12 +442,12 @@ make release v=v0.2.5 ARGS="--reset --push"  # 删旧 tag + 推远端
 ```go
 require (
 	github.com/291700351/brick-go/pkg/xdao  v0.2.5
-	github.com/291700351/brick-go/pkg/xhttp v0.3.1
+	github.com/291700351/brick-go/pkg/xhttp v0.3.2
 )
 ```
 
 ```bash
-go get github.com/291700351/brick-go/pkg/xdao@v0.3.1
+go get github.com/291700351/brick-go/pkg/xdao@v0.3.2
 ```
 
 发布顺序：**先 `script/release.sh vX.Y.Z --push` 把 tag 推上去，再建服务/升级依赖**。
