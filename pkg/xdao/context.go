@@ -84,7 +84,7 @@ func TxFrom(ctx context.Context) (*gorm.DB, bool) {
 	return tx, ok && tx != nil
 }
 
-// DBFrom 事务优先，否则用 fallback（调用方自己的连接，比如多库场景）。
+// DBFrom 事务优先，否则用 fallback（调用方自己持有的连接，显式传进来的优先于 ctx 上的库名）。
 func DBFrom(ctx context.Context, fallback *gorm.DB) *gorm.DB {
 	if tx, ok := TxFrom(ctx); ok {
 		return tx
@@ -92,9 +92,20 @@ func DBFrom(ctx context.Context, fallback *gorm.DB) *gorm.DB {
 	return fallback
 }
 
-// DB 事务优先，否则用默认连接池。
+// DB 解析顺序：事务 > ctx 上 WithDB 指定的命名池 > 默认池。
+// 不指定库时行为和以前完全一致；指定了但没登记会 panic（配置问题，别静默落到默认库）。
 func DB(ctx context.Context) *gorm.DB {
-	return DBFrom(ctx, Default())
+	if tx, ok := TxFrom(ctx); ok {
+		return tx
+	}
+	if name := DBName(ctx); name != "" {
+		db, err := DBOf(ctx, name)
+		if err != nil {
+			panic(err)
+		}
+		return db
+	}
+	return Default()
 }
 
 // RunTx 是业务唯一需要的事务入口：已经在事务里就复用外层（不嵌套 savepoint），
@@ -112,13 +123,22 @@ func DB(ctx context.Context) *gorm.DB {
 //	})
 //
 // 回调返回 error 时回滚；panic 也会回滚（gorm Transaction 内置 recover 后重抛）。
+//
+// 事务落在哪个库由 ctx 决定：WithDB(ctx, "report") 就在 report 库开事务，
+// 没指定就用默认库。跨库写不在一个事务里——一个事务只属于一个连接池。
 func RunTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	return RunTxOn(ctx, DBName(ctx), fn)
+}
+
+// RunTxOn 在指定库上开事务（name 为空等于默认库）。
+// 已经在事务里时直接复用外层，不会换库、也不嵌套 savepoint。
+func RunTxOn(ctx context.Context, name string, fn func(ctx context.Context) error) error {
 	if _, ok := TxFrom(ctx); ok {
 		return fn(ctx)
 	}
-	db := DB(ctx)
-	if db == nil {
-		return xerr.New(xerr.CodeInternal, "数据库未初始化：先 xdao.Init(cfg) 或用 xdao.SetDefault(db)")
+	db, err := DBOf(ctx, name)
+	if err != nil {
+		return xerr.WithCause(xerr.ErrInternal, err)
 	}
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return fn(WithTx(ctx, tx))
