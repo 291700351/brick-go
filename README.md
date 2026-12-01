@@ -204,19 +204,19 @@ cd cmd/brick && go generate ./...     # 等价 go run ./internal/pack -out scaff
 ### 发布到 GitHub（版本统一）
 
 仓库内开发靠 `go.work`，不打 tag 也能编；但**别的项目取用**必须靠 tag。
-`pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.2.4`），不再各自升版本：
+`pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.2.5`），不再各自升版本：
 
 | 用途 | tag |
 | --- | --- |
-| `go get .../pkg/xdao@v0.2.4` | `pkg/xdao/v0.2.4` |
-| `go install .../cmd/brick@v0.2.4` | `cmd/brick/v0.2.4` |
+| `go get .../pkg/xdao@v0.2.5` | `pkg/xdao/v0.2.5` |
+| `go install .../cmd/brick@v0.2.5` | `cmd/brick/v0.2.5` |
 
 一条命令打齐本机所有 tag、可选重置旧 tag、可选推远端：
 
 ```bash
 git push origin master                       # tag 必须指向已推送的提交
-./script/release.sh v0.2.4                   # 只打本机 tag（dry-run 可加 --dry-run）
-./script/release.sh v0.2.4 --reset --push     # 删旧 tag（本机+远端）并推送新 tag
+./script/release.sh v0.2.5                   # 只打本机 tag（dry-run 可加 --dry-run）
+./script/release.sh v0.2.5 --reset --push     # 删旧 tag（本机+远端）并推送新 tag
 ```
 
 脚本做的事：
@@ -413,24 +413,24 @@ make gen
 别的项目 `go get` 它时 replace 会被忽略，依赖按 `require` 的版本从远端拉——所以被依赖的包必须真的打过 tag，
 否则报 `unknown revision`。
 
-tag 形式是 `<模块目录>/v<版本>`（Go 规范），版本全仓统一，例如 `pkg/xerr/v0.2.4`：
+tag 形式是 `<模块目录>/v<版本>`（Go 规范），版本全仓统一，例如 `pkg/xerr/v0.2.5`：
 
 ```bash
-make release v=v0.2.4                     # = script/release.sh v0.2.4
-make release v=v0.2.4 ARGS="--reset --push"  # 删旧 tag + 推远端
+make release v=v0.2.5                     # = script/release.sh v0.2.5
+make release v=v0.2.5 ARGS="--reset --push"  # 删旧 tag + 推远端
 ```
 
 别的服务里引用（版本号都写成同一个）：
 
 ```go
 require (
-	github.com/291700351/brick-go/pkg/xdao  v0.2.4
-	github.com/291700351/brick-go/pkg/xhttp v0.2.4
+	github.com/291700351/brick-go/pkg/xdao  v0.2.5
+	github.com/291700351/brick-go/pkg/xhttp v0.2.5
 )
 ```
 
 ```bash
-go get github.com/291700351/brick-go/pkg/xdao@v0.2.4
+go get github.com/291700351/brick-go/pkg/xdao@v0.2.5
 ```
 
 发布顺序：**先 `script/release.sh vX.Y.Z --push` 把 tag 推上去，再建服务/升级依赖**。
