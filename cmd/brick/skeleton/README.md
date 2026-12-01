@@ -14,14 +14,14 @@ Go module（`github.com/291700351/brick-go/pkg/...`），各服务在自己的 `
 {{NAME}}/
 ├── Makefile             build / vet / test / tidy / gen
 ├── go.work              工作区，brick api/rpc 会把新服务登记进来
-├── files/apis/          api 描述文件
+├── apis/                .api / .proto 放这里（brick api --api xxx / brick rpc --proto xxx）
 └── template/            goctl 模板（svc 接 DB/dao/事务、model 等）
 ```
 
 ## 快速开始
 
 ```bash
-brick api user                                          # 1. 建 api 服务（首次会拉依赖）
+brick api user --api apis/user/v1/user.api              # 1. 建 api 服务（首次会拉依赖）
 vi apps/user/api/internal/model/user.go                 # 2. 定义表结构
 make gen                                                # 3. 生成 query / dao / repo / svc
 make all                                                # 4. 编译
@@ -30,11 +30,11 @@ make all                                                # 4. 编译
 建服务统一走 CLI，两个子命令同一套参数：
 
 ```bash
-brick api user                    # apps/user/api
-brick rpc user                    # apps/user/contract + apps/user/rpc
-brick api order --root services   # services/order/api（目录前缀不写死）
-brick rpc order --root services   # services/order/{contract,rpc}
-brick api user --test             # 连带 handler/logic 测试
+brick api user --api apis/user/v1/user.api   # apps/user/api
+brick rpc user --proto apis/user/v1/user.proto   # apps/user/contract + apps/user/rpc
+brick api order --api apis/order/v1/order.api --root services
+brick rpc order --proto apis/order/v1/order.proto --root services
+brick api user --api apis/user/v1/user.api --test
 ```
 
 `make gen` 调用 `brick gen`，先装 CLI：
@@ -52,9 +52,8 @@ api 与 rpc 之间隔一层协议契约：pb 放在独立 module，api 只依赖
 所以 rpc 里的 gorm/logic 依赖不会漏到 api。
 
 ```bash
-brick rpc user                              # apps/user/contract + apps/user/rpc，并跑 goctl 生成
-brick rpc user --proto path/to/user.proto   # 用已有 proto
-vi apps/user/contract/user.proto && brick rpc user   # 改完 proto 再跑一次就够
+brick rpc user --proto apis/user/v1/user.proto   # 用你自己的 proto，brick 只读不复制
+vi apis/user/v1/user.proto && brick rpc user --proto apis/user/v1/user.proto   # 改完 proto 再跑一次就够
 ```
 
 产出：
@@ -83,7 +82,7 @@ resp, err := c.Ping(ctx, &pb.PingReq{Id: 1})
 需要 cli 之外的工具链：`goctl`（`go install github.com/zeromicro/go-zero/tools/goctl@v1.9.2`）
 与 `protoc` + `protoc-gen-go` / `protoc-gen-go-grpc`。
 
-`contract/<域>.proto` 已存在时，再跑 `brick rpc <域>` 就是"重新生成"：不需要 `--force`，
+`contract/<域>v1` 已存在时，再跑 `brick rpc <域> --proto ...` 就是"重新生成"：不需要 `--force`，
 只重跑 goctl 并搬 pb；`internal/logic` 是生成时缺则创建、存在则保留，不会被覆盖。
 
 ## 版本与补全
