@@ -8,6 +8,7 @@ import (
 
 	"{{.projectPkg}}/internal/config"
 
+	"github.com/291700351/brick-go/pkg/xdao"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,5 +24,6 @@ func TestNewServiceContext(t *testing.T) {
 	svcCtx := NewServiceContext(c)
 	require.NotNil(t, svcCtx)
 	assert.Equal(t, c, svcCtx.Config)
-	assert.NotNil(t, svcCtx.query)
+	// 连接池注册到 xdao 默认槽位，gen 生成的 DAO / Transaction 从这里取连接
+	assert.NotNil(t, xdao.Default())
 }

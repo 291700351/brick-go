@@ -83,6 +83,8 @@ func MustNew(cfg Config) *gorm.DB {
 	if err != nil {
 		panic(err)
 	}
+	// 注册为进程默认连接池：brick gen 生成的 svc.DAO / Transaction 从这里取连接。
+	SetDefault(db)
 	return db
 }
 

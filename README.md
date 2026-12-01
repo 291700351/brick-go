@@ -200,19 +200,19 @@ cd cmd/brick && go generate ./...     # 等价 go run ./internal/pack -out scaff
 ### 发布到 GitHub（版本统一）
 
 仓库内开发靠 `go.work`，不打 tag 也能编；但**别的项目取用**必须靠 tag。
-`pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.2.0`），不再各自升版本：
+`pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.2.1`），不再各自升版本：
 
 | 用途 | tag |
 | --- | --- |
-| `go get .../pkg/xdao@v0.2.0` | `pkg/xdao/v0.2.0` |
-| `go install .../cmd/brick@v0.2.0` | `cmd/brick/v0.2.0` |
+| `go get .../pkg/xdao@v0.2.1` | `pkg/xdao/v0.2.1` |
+| `go install .../cmd/brick@v0.2.1` | `cmd/brick/v0.2.1` |
 
 一条命令打齐本机所有 tag、可选重置旧 tag、可选推远端：
 
 ```bash
 git push origin master                       # tag 必须指向已推送的提交
-./script/release.sh v0.2.0                   # 只打本机 tag（dry-run 可加 --dry-run）
-./script/release.sh v0.2.0 --reset --push     # 删旧 tag（本机+远端）并推送新 tag
+./script/release.sh v0.2.1                   # 只打本机 tag（dry-run 可加 --dry-run）
+./script/release.sh v0.2.1 --reset --push     # 删旧 tag（本机+远端）并推送新 tag
 ```
 
 脚本做的事：
@@ -378,10 +378,26 @@ make gen
 | --- | --- |
 | `internal/query/orders.gen.go` | gorm/gen 的 DO 与类型安全字段 |
 | `internal/dao/session_gen.go` | `s.Orders()`、`s.OrdersFindById(id)` 等透传 |
-| `internal/repo/repo_gen.go` | `svcCtx.OrderRepo(ctx).FindById(id)`（缓存→DB→远程，ctx 在构造时已绑定） |
+| `internal/repo/repo_gen.go` | `svcCtx.OrderRepo(ctx).FindById(id)`（缓存→DB→远程，ctx 在构造时已绑定）；`OrderRepo(ctx).Query()` 直出链式 `Where/Order/Page` |
 | `internal/svc/repo_gen.go` | `ServiceContext.OrderRepo(ctx)` 访问器 |
+| `internal/svc/dao_gen.go` | `ServiceContext.DAO(ctx)` / `Transaction(ctx, fn)`：模板里没有就由 gen 补齐，老项目不用手改 `service_context.go` |
 
-生成物文件名都带 `_gen`（`*_gen.go` 会被下次生成覆盖）。业务扩展写在 `internal/repo/*_repo_ext.go`、`internal/dao/*_dao.go`。
+生成物文件名都带 `_gen`（`*_gen.go` 会被下次生成覆盖）。业务特化查询用 `OrderRepo(ctx).Query()` 现拼，条件字段取 `query.Q.Order`，不用往 repo 里加方法；缓存实现这种真扩展才写 `internal/repo/*_repo_ext.go`、`internal/dao/*_dao.go`。
+
+### 条件与排序：链式拼在调用处
+
+```go
+q := query.Q.User
+
+page, err := svcCtx.UserRepo(ctx).
+	Query().
+	Where(q.Status.Eq(model.UserStatusNormal)).
+	Where(field.Or(q.Phone.Like("%138%"), q.Name.Like("%138%"))). // 多条件 AND，括号内 OR
+	Order(q.CreatedAt.Desc(), q.Id.Desc()).
+	Page(&pageNo, &size) // Page 自带 total / hasMore
+```
+
+`Query()` 返回 `xdao.ChainDao`，`Where/Order/Limit/Offset/Page` 都是链式的，`repo_gen.go` 重跑不影响这段调用——所以不用往 repo 里堆查询方法。需要真改缓存、远程源这类结构时，才在 `internal/repo/*_repo_ext.go` 里写。
 
 ## 模板清单（`template/api`）
 
@@ -392,7 +408,7 @@ make gen
 | `logic.tpl` / `logic_test.tpl` | logic 骨架；测试默认 `t.Skip`，补完 mock 再放开 |
 | `routes.tpl` / `middleware.tpl` | 路由与中间件 |
 | `config.tpl` / `etc.tpl` | 配置结构（含 `DB` 映射 `xdao.Config`）、yaml 样例 |
-| `context.tpl` | `ServiceContext`：DB 初始化、`DAO(ctx)`、`Transaction(ctx,fn)`、repo 访问器 |
+| `context.tpl` | `ServiceContext`：DB 初始化并注册为 `xdao` 默认连接池；`DAO(ctx)`、`Transaction(ctx,fn)` 由 gen 生成（`internal/svc/dao_gen.go`） |
 | `main.tpl` | 注册统一错误处理 + `rest.WithNotFoundHandler` |
 | `svc_test.tpl` / `integration_test.tpl` | 不连库的 svc 测试、真起服务真端口的集成测试（DSN 为占位值时跳过） |
 | `sse_handler.tpl` / `sse_logic.tpl` | SSE 路由 |
@@ -417,24 +433,24 @@ make gen
 别的项目 `go get` 它时 replace 会被忽略，依赖按 `require` 的版本从远端拉——所以被依赖的包必须真的打过 tag，
 否则报 `unknown revision`。
 
-tag 形式是 `<模块目录>/v<版本>`（Go 规范），版本全仓统一，例如 `pkg/xerr/v0.2.0`：
+tag 形式是 `<模块目录>/v<版本>`（Go 规范），版本全仓统一，例如 `pkg/xerr/v0.2.1`：
 
 ```bash
-make release v=v0.2.0                     # = script/release.sh v0.2.0
-make release v=v0.2.0 ARGS="--reset --push"  # 删旧 tag + 推远端
+make release v=v0.2.1                     # = script/release.sh v0.2.1
+make release v=v0.2.1 ARGS="--reset --push"  # 删旧 tag + 推远端
 ```
 
 别的服务里引用（版本号都写成同一个）：
 
 ```go
 require (
-	github.com/291700351/brick-go/pkg/xdao  v0.2.0
-	github.com/291700351/brick-go/pkg/xhttp v0.2.0
+	github.com/291700351/brick-go/pkg/xdao  v0.2.1
+	github.com/291700351/brick-go/pkg/xhttp v0.2.1
 )
 ```
 
 ```bash
-go get github.com/291700351/brick-go/pkg/xdao@v0.2.0
+go get github.com/291700351/brick-go/pkg/xdao@v0.2.1
 ```
 
 发布顺序：**先 `script/release.sh vX.Y.Z --push` 把 tag 推上去，再建服务/升级依赖**。

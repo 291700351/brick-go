@@ -9,6 +9,10 @@ import (
 
 	"api/internal/dao"
 
+	"api/internal/query"
+
+	"github.com/291700351/brick-go/pkg/xdao"
+
 	"github.com/291700351/brick-go/pkg/xerr"
 	"github.com/291700351/brick-go/pkg/xid"
 )
@@ -124,4 +128,11 @@ func (r *UserRepo) DeleteById(id int64) error {
 
 func (r *UserRepo) ExistsById(id int64) (bool, error) {
 	return r.dao.UserExistsById(id)
+}
+
+// Query 链式查询入口：Where / Order / Limit / Page 直接拼。
+// 条件字段从 query.Q.User 取（如 query.Q.User.Id.Desc()），
+// 这是生成物，重跑 gen 不会覆盖调用方的用法，也不用在 repo 里手写查询方法。
+func (r *UserRepo) Query() *xdao.ChainDao[model.User, query.IUserDo] {
+	return r.dao.User()
 }

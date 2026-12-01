@@ -8,7 +8,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"go/ast"
 	"go/format"
+	"go/parser"
+	"go/token"
 	"log"
 	"os"
 	"path"
@@ -67,7 +70,12 @@ func Run(models []any) error {
 		return err
 	}
 
-	repoImports := importBlock(metas, mod+"/internal/dao", "github.com/291700351/brick-go/pkg/xerr")
+	repoImports := importBlock(metas,
+		mod+"/internal/dao",
+		mod+"/internal/query",
+		"github.com/291700351/brick-go/pkg/xdao",
+		"github.com/291700351/brick-go/pkg/xerr",
+	)
 	if needXid(metas) {
 		repoImports += "\t\"github.com/291700351/brick-go/pkg/xid\"\n"
 	}
@@ -81,7 +89,104 @@ func Run(models []any) error {
 	}, filepath.Join("internal", "svc", "repo_gen.go")); err != nil {
 		return err
 	}
-	return nil
+
+	// svc 的 DAO / Transaction：模板里已经有的就跳过，没有的（老项目）这里补齐，
+	// 这样 service_context.go 不需要手改，gen 也不会跟模板打架。
+	shape := scanSvc(filepath.Join("internal", "svc"))
+	out := filepath.Join("internal", "svc", "dao_gen.go")
+	if shape.HasDAO && shape.HasTransaction {
+		if err := os.Remove(out); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return genFile(svcDaoTpl, svcDaoData{
+		Mod:        mod,
+		EmitDAO:    !shape.HasDAO,
+		EmitTx:     !shape.HasTransaction,
+		HasDBField: shape.HasDBField,
+	}, out)
+}
+
+// svcShape 扫 svc 包现有手写/模板代码，决定哪些生成物需要补。
+type svcShape struct {
+	HasDAO         bool
+	HasTransaction bool
+	HasDBField     bool // ServiceContext 上有 DB *gorm.DB 字段
+}
+
+// scanSvc 看 svc 包里有没有 DAO / Transaction / DB 字段。
+// dao_gen.go 是本包生成物，跳过，否则第二次 gen 会误判成"已经存在"。
+func scanSvc(dir string) svcShape {
+	var shape svcShape
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return shape
+	}
+	fset := token.NewFileSet()
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || e.Name() == "dao_gen.go" {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, e.Name()), nil, 0)
+		if err != nil {
+			continue
+		}
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil || !isServiceContextRecv(fn.Recv) {
+				continue
+			}
+			switch fn.Name.Name {
+			case "DAO":
+				shape.HasDAO = true
+			case "Transaction":
+				shape.HasTransaction = true
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			ts, ok := n.(*ast.TypeSpec)
+			if !ok || ts.Name.Name != "ServiceContext" {
+				return true
+			}
+			st, ok := ts.Type.(*ast.StructType)
+			if !ok {
+				return true
+			}
+			for _, fld := range st.Fields.List {
+				for _, nm := range fld.Names {
+					if nm.Name == "DB" {
+						shape.HasDBField = true
+					}
+				}
+			}
+			return true
+		})
+	}
+	return shape
+}
+
+func isServiceContextRecv(recv *ast.FieldList) bool {
+	if recv == nil || len(recv.List) != 1 {
+		return false
+	}
+	switch t := recv.List[0].Type.(type) {
+	case *ast.StarExpr:
+		if id, ok := t.X.(*ast.Ident); ok {
+			return id.Name == "ServiceContext"
+		}
+	case *ast.Ident:
+		return t.Name == "ServiceContext"
+	}
+	return false
+}
+
+// svcDaoData 是 svc/dao_gen.go 的模板数据。
+type svcDaoData struct {
+	Mod        string
+	EmitDAO    bool
+	EmitTx     bool
+	HasDBField bool
 }
 
 // MustRun 是给临时 main 用的：出错直接退出，别静默生成半截代码。
@@ -109,7 +214,7 @@ type fileData struct {
 	Models      []modelMeta
 }
 
-func genFile(tpl string, data fileData, out string) error {
+func genFile(tpl string, data any, out string) error {
 	var buf bytes.Buffer
 	if err := template.Must(template.New("gen").Parse(tpl)).Execute(&buf, data); err != nil {
 		return err
