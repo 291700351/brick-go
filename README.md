@@ -16,8 +16,13 @@ go-zero + gorm/gen 的 API 服务基座。把"每次开新项目都要重写一�
 | `apps/` | 业务服务。一个服务一个 module，示例是 `apps/user/api` |
 | `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` `xrpc` `xgen` |
 | `template/` | goctl 模板。`template/api`、`template/rpc` 都已接 brick（错误归一化、DB、事务），另有 `model/mongo/gateway/kube` |
+<<<<<<< HEAD
 | `cmd/brick/` | CLI：`brick new` 建项目、`brick api`/`brick rpc` 建服务、`brick gen` 生成 dao/repo、`brick completion` 出补全；`cmd/brick/skeleton/` 是新项目骨架 |
 | `apis/`（推荐，位置自由） | `.api` / `.proto` 定义，`brick api/rpc` 只读不复制 |
+=======
+| `cmd/brick/` | CLI：`brick new` 建项目、`brick gen` 生成 query/dao/repo、`brick deps` 钉依赖版本、`brick completion` 出补全；`cmd/brick/skeleton/` 是新项目骨架 |
+| `apis/`（推荐，位置自由） | `.api` / `.proto` 定义，goctl 直接读你指定的文件 |
+>>>>>>> brick-20
 | `script/` | `release.sh`（给子模块打 tag）；建服务统一走 CLI，不再有 `new-api.sh` |
 | `go.work` | 工作区：把 apps 与 pkg 串起来，本地改动互相可见，**必须提交** |
 
@@ -28,7 +33,7 @@ git clone https://github.com/291700351/brick-go.git && cd brick-go
 
 make all       # 逐个模块 build + vet
 make test      # 逐个模块 go test
-make gen       # 扫 apps/*/*/internal/model，生成 query / dao / repo / svc
+make gen       # 扫 apps/*/*/internal/model，生成 query / dao / repo
 make example   # 起示例服务（先改 apps/user/api/etc/user-api.yaml 的 DB.Dsn）
 ```
 
@@ -56,8 +61,13 @@ brick new ~/Projects/myapp github.com/you/myapp
 ```
 myapp/
 ├── Makefile              build / vet / test / tidy / gen
+<<<<<<< HEAD
 ├── go.work               工作区，brick api/rpc 会把服务登记进来
 ├── apis/                 .api / .proto 放这里（位置自由，由 --api / --proto 指定）
+=======
+├── go.work               工作区，新建服务后 go work use 登记进来
+├── apis/                 .api / .proto 放这里（位置自由，goctl 直接读）
+>>>>>>> brick-20
 └── template/             goctl 模板
 ```
 
@@ -83,24 +93,39 @@ GOPROXY=https://goproxy.cn GOSUMDB=off go install github.com/291700351/brick-go/
 | `-g, --git` | 顺手 `git init` + 首次提交 |
 | `-f, --force` | 目标目录非空也写入（会覆盖同名文件） |
 
-### 建业务服务的顺序
+### 建服务：goctl + 本项目模板
 
-`internal/query`、`internal/dao`、`internal/repo` 是生成物：没有 model 就没有它们，`svc` 也就编译不过。
+brick **不再提供 api / rpc 生成子命令**：建服务、生成 pb 都交给 goctl，brick 只负责项目骨架、
+模板和 `gen`（query/dao/repo）。模板在项目根的 `template/`，goctl 用 `--home` 指过去。
+
+**api 服务**
 
 ```bash
 cd ~/Projects/myapp
+<<<<<<< HEAD
 brick api user --api apis/user/v1/user.api              # 1. 建 api 服务（apps/user/api，首次会拉依赖）
 vi apps/user/api/internal/model/user.go                 # 2. 定义表结构
 make gen                                                # 3. 生成 query/dao/repo/svc（= brick gen）
 make all                                                # 4. 编译
+=======
+mkdir -p apps/user/api && cd apps/user/api
+go mod init userapi
+
+goctl api go \
+  --api ../../../apis/user/v1/user.api \
+  --dir . --home ../../../template \
+  --test          # 可选：连带 handler/logic 测试
+
+cd ~/Projects/myapp
+go work use ./apps/user/api
+brick deps apps/user/api      # 钉 pkg 版本 + tidy（内部 GOWORK=off，tidy 不认 workspace）
+>>>>>>> brick-20
 ```
 
-`brick api` 用项目的 `template/` 生成服务，跑一次 `GOWORK=off go mod tidy` 把
-`github.com/291700351/brick-go/pkg/*`、go-zero、gorm 拉下来（`go mod tidy` 不认 workspace，所以显式关掉）。
-
-两个建服务的子命令是同一套参数，只差生成什么：
+**rpc 服务（pb 在 rpc 模块内）**
 
 ```bash
+<<<<<<< HEAD
 brick api user --api apis/user/v1/user.api        # apps/user/api
 brick rpc user --proto apis/user/v1/user.proto    # apps/user/contract + apps/user/rpc
 brick api order --api apis/order/v1/order.api --root services
@@ -110,6 +135,42 @@ brick api user --api apis/user/v1/user.api --test # 连带 handler/logic 测试
 
 两个命令都必须给出描述文件：`--api` 指 `.api`，`--proto` 指 `.proto`。都不复制进服务目录，
 直接读你给的文件；只想先要个骨架时用 `--init-api` / `--init-proto`。
+=======
+cd ~/Projects/myapp
+mkdir -p apps/user/rpc && cd apps/user/rpc
+go mod init userrpc
+
+cp ../../../apis/user/v1/user.proto ./user.proto   # goctl 只认模块内的 proto
+goctl rpc protoc user.proto \
+  --go_out=./pb --go_opt=paths=source_relative \
+  --go-grpc_out=./pb --go-grpc_opt=paths=source_relative \
+  --zrpc_out=. --home ../../../template
+rm user.proto
+
+cd ~/Projects/myapp
+go work use ./apps/user/rpc
+brick deps apps/user/rpc
+```
+
+proto 里 `option go_package` 写成 `<rpc module>/pb`（如 `userrpc/pb`），`package` 用 `<域>.v1`；
+不写 `go_package` 会生成 `pb_pb` 这类编不过的包名。goctl 1.9.2 必须显式给
+`--go_out` / `--go-grpc_out`，配 `paths=source_relative` 才会把 pb 放在 `./pb`，
+否则路径会按 `go_package` 叠一层（`pb/userrpc/pb/...`）。
+
+pb 与 client 都留在 rpc 模块里：调用方 import `userrpc/pb` 即可，不用再加 contract 模块。
+代价是消费方会连带 rpc 模块依赖（go-zero / gorm / brick pkg），纯契约共享时再抽独立模块。
+
+**goctl 通用开关**（也就是 brick 之前透传的那几个，现在直接用原生命令）
+
+| 参数 | 作用 |
+| --- | --- |
+| `--home <目录>` | 模板目录，必须指到项目的 `template/`，否则用的是 goctl 自带模板（没有 xresp / DB / 事务） |
+| `--style <名字>` | 文件命名风格，默认 `gozero`；`--style=goctl` 之类按 goctl 文档来 |
+| `--remote <repo>` | 用远端模板仓库，和 `--home` 互斥、优先级更高 |
+
+注意：`goctl` 对**已存在文件**是 `exists, ignored generation`，改了 `.api` / `.proto` 想重生成骨架时，
+先删目标文件或换成临时目录，别指望它覆盖。
+>>>>>>> brick-20
 
 ### brick gen
 
@@ -119,9 +180,12 @@ brick gen ./apps/order/api       # 只生成一个
 brick gen -root .                # 服务不在 apps/ 下
 ```
 
-生成逻辑本身在 `pkg/xgen`（已发布）：CLI 只负责找服务、写一个临时 main、`go run` 它。
-服务 `go.mod` 里没有 `pkg/xgen` 时，`brick gen` 按下面的规则**自动识别版本**再 `go get`，
-所以新项目不需要复制生成器，也不需要 `cmd/gen/main.go`。
+生成 `internal/query`、`internal/dao/session_gen.go`、`internal/repo/repo_gen.go` 三份，
+**不碰 `internal/svc`**：repo 由 ctx 直接构造，跟 ServiceContext 没有关系。
+生成器在 `pkg/xgen`（已发布），CLI 只负责找服务、写临时 main、`go run` 它；
+服务 `go.mod` 里没 require xgen 时，`brick gen` 会按代理可用版本自动 `go get`（低于最新会自动升级）。
+
+改动模型名 / `TableName` 后重跑不用先删 `internal/query`：gen 会清掉带 gorm gen 头注释的旧文件。
 
 ### pkg 版本是怎么定的（不用 @latest）
 
@@ -137,7 +201,7 @@ brick gen -root .                # 服务不在 apps/ 下
 `not found: ... git ls-remote ... failed`（是代理自己连不上 GitHub），阿里云镜像通常能立刻拿到。
 `GOPROXY=off` 时不会加镜像。
 
-生成服务时（`brick api` / `brick rpc`）还会把用到的 `pkg/*` 以显式版本写进服务 `go.mod`，
+`brick deps` 会把用到的 `pkg/*` 以显式版本写进服务 `go.mod`，
 之后 `go mod tidy` 就不会再对这些模块发 `@latest` 查询。tidy 里同时带
 `GONOSUMDB=github.com/291700351/*`，只跳过自家模块的 sumdb 校验（其它模块照常）。
 
@@ -154,6 +218,7 @@ brick deps -root services  # 换根目录
 摘掉旧 require（包括 `icelee` 前缀的历史条目，留着它们 `go get` 任何一包都会解析失败）→
 按识别到的版本 `go get` 并 `tidy`。跑完 `go list -m all | grep brick-go` 应该全是新版本。
 
+<<<<<<< HEAD
 ### brick rpc：协议契约 + rpc 服务
 
 proto 由你自己维护，brick **不生成、不复制**；pb 单独一个契约模块，只放 pb，不放 client 包装：
@@ -192,6 +257,8 @@ c := userv1.NewUserClient(svcCtx.UserRpc.Conn())   // svcCtx.UserRpc 是 zrpc.Cl
 需要的工具：`goctl` v1.9.2、`protoc`、`protoc-gen-go`、`protoc-gen-go-grpc`。
 rpc 的 `internal/logic` 不会被重跑覆盖，proto 改动只影响 pb 与 server/main 骨架。
 
+=======
+>>>>>>> brick-20
 ### 改了骨架或模板要重新打包
 
 CLI 内嵌的是编译期生成的 `cmd/brick/scaffold.tar.gz`，由 `cmd/brick/skeleton/` 与仓库根的
@@ -207,19 +274,33 @@ cd cmd/brick && go generate ./...     # 等价 go run ./internal/pack -out scaff
 ### 发布到 GitHub（版本统一）
 
 仓库内开发靠 `go.work`，不打 tag 也能编；但**别的项目取用**必须靠 tag。
+<<<<<<< HEAD
 `pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.2.3`），不再各自升版本：
 
 | 用途 | tag |
 | --- | --- |
 | `go get .../pkg/xdao@v0.2.3` | `pkg/xdao/v0.2.3` |
 | `go install .../cmd/brick@v0.2.3` | `cmd/brick/v0.2.3` |
+=======
+`pkg/*` 与 `cmd/brick` 现在**统一一个版本号**（如 `v0.2.4`），不再各自升版本：
+
+| 用途 | tag |
+| --- | --- |
+| `go get .../pkg/xdao@v0.2.4` | `pkg/xdao/v0.2.4` |
+| `go install .../cmd/brick@v0.2.4` | `cmd/brick/v0.2.4` |
+>>>>>>> brick-20
 
 一条命令打齐本机所有 tag、可选重置旧 tag、可选推远端：
 
 ```bash
 git push origin master                       # tag 必须指向已推送的提交
+<<<<<<< HEAD
 ./script/release.sh v0.2.3                   # 只打本机 tag（dry-run 可加 --dry-run）
 ./script/release.sh v0.2.3 --reset --push     # 删旧 tag（本机+远端）并推送新 tag
+=======
+./script/release.sh v0.2.4                   # 只打本机 tag（dry-run 可加 --dry-run）
+./script/release.sh v0.2.4 --reset --push     # 删旧 tag（本机+远端）并推送新 tag
+>>>>>>> brick-20
 ```
 
 脚本做的事：
@@ -258,9 +339,10 @@ HTTP
 事务用 ctx 承载，不用把 `tx` 一路透传：
 
 ```go
-err := svcCtx.Transaction(ctx, func(ctx context.Context) error {
-    // 回调里的 ctx 已绑定事务：DAO(ctx)、XxxRepo(ctx) 自动落到同一个事务
-    _, err := svcCtx.UserRepo(ctx).UpdatesById(id, map[string]any{"status": 2})
+err := xdao.Tx(ctx, xdao.DB(ctx), func(tx *gorm.DB) error {
+    // 回调里的 ctx 已绑定事务：之后 NewXxxRepo(ctx) 全部落到同一个事务
+    ctx = xdao.WithTx(ctx, tx)
+    _, err := repo.NewUserRepo(ctx).UpdatesById(id, map[string]any{"status": 2})
     return err
 })
 ```
@@ -344,6 +426,7 @@ zrpc.MustNewClient(c.UserRpc, zrpc.WithUnaryClientInterceptor(xrpc.UnaryClientIn
 ## 新建一个服务
 
 ```bash
+<<<<<<< HEAD
 # 1) 写 api 定义（放你自己的位置，brick 只读不复制）
 vim apis/order/v1/order.api
 
@@ -361,6 +444,16 @@ goctl api go -api ../../../apis/order/v1/order.api -dir . --home ../../../templa
 ```
 
 `--home` 必须指向仓库 `template/`，否则用的是 goctl 自带模板（没有 DB / dao / 事务 / 统一响应）。
+=======
+mkdir -p apps/order/api && cd apps/order/api
+go mod init orderapi
+goctl api go --api ../../../apis/order/v1/order.api --dir . --home ../../../template --test
+cd ~/Projects/myapp && go work use ./apps/order/api && brick deps apps/order/api
+```
+
+产出直接可用：`config` 带 `DB` 段、`svc` 只放配置与 JWT、handler 一行、`main` 注册统一错误响应；
+`xdao` 是懒连接，纯转发 rpc 的服务不配 `DB.Dsn` 也能启动。
+>>>>>>> brick-20
 
 ## 加一张表
 
@@ -379,32 +472,16 @@ func (*Order) TableName() string { return "orders" }
 make gen
 ```
 
-生成三处，都不用手写：
+生成三处，都不用手写，也不经过 ServiceContext：
 
 | 产物 | 用法 |
 | --- | --- |
-| `internal/query/orders.gen.go` | gorm/gen 的 DO 与类型安全字段 |
-| `internal/dao/session_gen.go` | `s.Orders()`、`s.OrdersFindById(id)` 等透传 |
-| `internal/repo/repo_gen.go` | `svcCtx.OrderRepo(ctx).FindById(id)`（缓存→DB→远程，ctx 在构造时已绑定）；`OrderRepo(ctx).Query()` 直出链式 `Where/Order/Page` |
-| `internal/svc/repo_gen.go` | `ServiceContext.OrderRepo(ctx)` 访问器 |
-| `internal/svc/dao_gen.go` | `ServiceContext.DAO(ctx)` / `Transaction(ctx, fn)`：模板里没有就由 gen 补齐，老项目不用手改 `service_context.go` |
+| `internal/query/orders.gen.go` | gorm/gen 的 DO 与类型安全字段（条件从 `query.Q.Order` 取） |
+| `internal/dao/session_gen.go` | `dao.From(ctx)`（事务优先，否则默认池）；`s.Orders()`、`s.OrdersFindById(id)` 等按表透传 |
+| `internal/repo/repo_gen.go` | `repo.NewOrderRepo(ctx).FindById(id)`（缓存→DB→远程）；`Query()` 直出链式 `Where/Order/Page` |
 
-生成物文件名都带 `_gen`（`*_gen.go` 会被下次生成覆盖）。业务特化查询用 `OrderRepo(ctx).Query()` 现拼，条件字段取 `query.Q.Order`，不用往 repo 里加方法；缓存实现这种真扩展才写 `internal/repo/*_repo_ext.go`、`internal/dao/*_dao.go`。
-
-### 条件与排序：链式拼在调用处
-
-```go
-q := query.Q.User
-
-page, err := svcCtx.UserRepo(ctx).
-	Query().
-	Where(q.Status.Eq(model.UserStatusNormal)).
-	Where(field.Or(q.Phone.Like("%138%"), q.Name.Like("%138%"))). // 多条件 AND，括号内 OR
-	Order(q.CreatedAt.Desc(), q.Id.Desc()).
-	Page(&pageNo, &size) // Page 自带 total / hasMore
-```
-
-`Query()` 返回 `xdao.ChainDao`，`Where/Order/Limit/Offset/Page` 都是链式的，`repo_gen.go` 重跑不影响这段调用——所以不用往 repo 里堆查询方法。需要真改缓存、远程源这类结构时，才在 `internal/repo/*_repo_ext.go` 里写。
+生成物文件名都带 `_gen`（下次生成会覆盖）。**不要往 repo 里加查询方法**：业务条件用
+`repo.NewOrderRepo(ctx).Query()` 现场拼；缓存实现这类真扩展才写 `internal/repo/*_repo_ext.go`。
 
 ## 模板清单（`template/api`）
 
@@ -415,7 +492,7 @@ page, err := svcCtx.UserRepo(ctx).
 | `logic.tpl` / `logic_test.tpl` | logic 骨架；测试默认 `t.Skip`，补完 mock 再放开 |
 | `routes.tpl` / `middleware.tpl` | 路由与中间件 |
 | `config.tpl` / `etc.tpl` | 配置结构（含 `DB` 映射 `xdao.Config`）、yaml 样例 |
-| `context.tpl` | `ServiceContext`：DB 初始化并注册为 `xdao` 默认连接池；`DAO(ctx)`、`Transaction(ctx,fn)` 由 gen 生成（`internal/svc/dao_gen.go`） |
+| `context.tpl` | `ServiceContext`：只放配置与 JWT；DB 配置用 `xdao.Init` 登记成懒连接，不建连接、不放 DAO |
 | `main.tpl` | 注册统一错误处理 + `rest.WithNotFoundHandler` |
 | `svc_test.tpl` / `integration_test.tpl` | 不连库的 svc 测试、真起服务真端口的集成测试（DSN 为占位值时跳过） |
 | `sse_handler.tpl` / `sse_logic.tpl` | SSE 路由 |
@@ -440,28 +517,45 @@ page, err := svcCtx.UserRepo(ctx).
 别的项目 `go get` 它时 replace 会被忽略，依赖按 `require` 的版本从远端拉——所以被依赖的包必须真的打过 tag，
 否则报 `unknown revision`。
 
+<<<<<<< HEAD
 tag 形式是 `<模块目录>/v<版本>`（Go 规范），版本全仓统一，例如 `pkg/xerr/v0.2.3`：
 
 ```bash
 make release v=v0.2.3                     # = script/release.sh v0.2.3
 make release v=v0.2.3 ARGS="--reset --push"  # 删旧 tag + 推远端
+=======
+tag 形式是 `<模块目录>/v<版本>`（Go 规范），版本全仓统一，例如 `pkg/xerr/v0.2.4`：
+
+```bash
+make release v=v0.2.4                     # = script/release.sh v0.2.4
+make release v=v0.2.4 ARGS="--reset --push"  # 删旧 tag + 推远端
+>>>>>>> brick-20
 ```
 
 别的服务里引用（版本号都写成同一个）：
 
 ```go
 require (
+<<<<<<< HEAD
 	github.com/291700351/brick-go/pkg/xdao  v0.2.3
 	github.com/291700351/brick-go/pkg/xhttp v0.2.3
+=======
+	github.com/291700351/brick-go/pkg/xdao  v0.2.4
+	github.com/291700351/brick-go/pkg/xhttp v0.2.4
+>>>>>>> brick-20
 )
 ```
 
 ```bash
+<<<<<<< HEAD
 go get github.com/291700351/brick-go/pkg/xdao@v0.2.3
+=======
+go get github.com/291700351/brick-go/pkg/xdao@v0.2.4
+>>>>>>> brick-20
 ```
 
 发布顺序：**先 `script/release.sh vX.Y.Z --push` 把 tag 推上去，再建服务/升级依赖**。
-`brick api` / `brick rpc` 生成时会把 `pkgVersion`（`cmd/brick/deps.go`）写进服务 `go.mod`，
+`brick gen` 用到 `pkg/xgen`、`brick deps` 写进服务 `go.mod` 的版本来自 `pkgVersion`（`cmd/brick/deps.go`），
 tag 还没上线就会拉不到。
 
 两个约束：
@@ -482,7 +576,7 @@ tag 还没上线就会拉不到。
 
 | 现象 | 原因与解法 |
 | --- | --- |
-| `goctl` 报 `go.mod already exists` | 新模块没有先 `go work use`，goctl 里 `go env GOMOD` 得到 `/dev/null` 误判成非模块。用 `brick api` / `brick rpc`（内部已先登记再 goctl） |
+| `goctl` 报 `go.mod already exists` | 新模块没有先 `go work use`，goctl 里 `go env GOMOD` 得到 `/dev/null` 误判成非模块。先 `go mod init` + `go work use` 再跑 goctl |
 | `module api appears multiple times` | 一个 `go.work` 不能有两个同名 module，新服务 module 名默认 `<父目录>api` |
 | 工作区构建报 `-mod=mod` 冲突 | workspace 模式不能带 `-mod=mod`，用 `GOFLAGS= make build` |
 | 重新生成后 handler 没变 | goctl 对已存在文件是 `exists, ignored generation`，删掉目标文件再生成，或先 scaffold 到临时目录再拷 |

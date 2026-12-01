@@ -1,9 +1,9 @@
 // Code scaffolded by goctl. Safe to edit.
 // goctl {{.version}}
 //
-// 本模板已接入 brick：DB 连接在这里建立并注册为进程默认连接池；
-// DAO / Transaction 由 brick gen 生成（internal/svc/dao_gen.go），
-// 所以本文件不写这两个方法，模板升级时也不会和生成物打架。
+// 本模板已接入 brick：这里只登记 xdao 配置（懒连接，启动不建连接）；
+// DAO / repo 由 brick gen 生成在 internal/dao、internal/repo，跟 ServiceContext 无关，
+// 所以本文件不放任何 DB 字段或 DAO 方法。
 // 依赖 goctl >= 1.8 提供的 projectPkg 模板变量；低版本渲染会报 "map has no entry for key"。
 
 package svc
@@ -33,9 +33,10 @@ type ServiceContext struct {
 }
 
 func NewServiceContext(c {{.config}}) *ServiceContext {
-	// MustNew 建立连接池并注册为进程默认：brick gen 生成的 DAO / Transaction 从这里取连接。
+	// Init 只登记配置、不建立连接：纯转发 rpc 的服务不配 DB.Dsn 也能启动，
+	// 第一次真正用到 DAO / Transaction（brick gen 生成的那些）时才连库。
 	// 多库场景用 xdao.SetDefault(db) 显式指定当前要用的那个。
-	xdao.MustNew(xdao.Config{
+	xdao.Init(xdao.Config{
 		Dsn:             c.DB.Dsn,
 		MaxOpenConns:    c.DB.MaxOpenConns,
 		MaxIdleConns:    c.DB.MaxIdleConns,

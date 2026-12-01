@@ -1,4 +1,5 @@
-// Package xgen 把"表 → dao / repo / svc 访问器"的生成逻辑集中在这里。
+// Package xgen 把"表 → dao / repo"的生成逻辑集中在这里。
+// 生成物不依赖 ServiceContext：repo 只吃 ctx，DAO/Session 由 ctx 里的连接（或显式传入的 db）构造。
 //
 // 各服务不再需要自己的 cmd/gen：brick CLI 的 gen 子命令会解析各模块的 internal/model，
 // 在模块目录里起一个临时 main 把 model 值交给 Run。
@@ -8,10 +9,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"go/ast"
 	"go/format"
-	"go/parser"
-	"go/token"
 	"log"
 	"os"
 	"path"
@@ -24,7 +22,7 @@ import (
 	"gorm.io/gen"
 )
 
-// Run 在**当前模块目录**里生成 query / dao / repo / svc 四份代码，
+// Run 在**当前模块目录**里生成 query / dao / repo 三份代码，
 // 所以调用前必须把工作目录切到该服务的模块根（brick gen 用 go run 的方式做到这点）。
 //
 // models 是模型结构体的零值列表，由调用方的临时 main 传进来——
@@ -36,6 +34,10 @@ func Run(models []any) error {
 	if len(models) == 0 {
 		return errors.New("models 为空：internal/model 里没有可用结构体")
 	}
+
+	// 上一次生成的文件先清掉：改了 TableName 或模型名后，旧文件会和新的同名符号打架
+	// （典型报错 newUser redeclared）。只删带 gorm gen 头注释的文件，手写文件不动。
+	cleanGenerated("internal/query")
 
 	g := gen.NewGenerator(gen.Config{
 		OutPath:      "./internal/query",
@@ -54,7 +56,7 @@ func Run(models []any) error {
 	}
 	if len(metas) == 0 {
 		// 目录里只有 DTO 之类没有主键的结构体，不算错误，跳过就好
-		log.Printf("[gen] 没有带 int64 主键的模型，跳过 dao/repo/svc 生成")
+		log.Printf("[gen] 没有带 int64 主键的模型，跳过 dao/repo 生成")
 		return nil
 	}
 
@@ -65,7 +67,7 @@ func Run(models []any) error {
 
 	if err := genFile(daoTpl, fileData{
 		Models:      metas,
-		ImportBlock: importBlock(metas, mod+"/internal/query", "github.com/291700351/brick-go/pkg/xdao"),
+		ImportBlock: importBlock(metas, mod+"/internal/query", "github.com/291700351/brick-go/pkg/xdao", "gorm.io/gorm"),
 	}, filepath.Join("internal", "dao", "session_gen.go")); err != nil {
 		return err
 	}
@@ -83,110 +85,17 @@ func Run(models []any) error {
 		return err
 	}
 
-	if err := genFile(svcTpl, fileData{
-		Models:      metas,
-		ImportBlock: fmt.Sprintf("\t\"context\"\n\n\t%q\n", mod+"/internal/repo"),
-	}, filepath.Join("internal", "svc", "repo_gen.go")); err != nil {
-		return err
-	}
-
-	// svc 的 DAO / Transaction：模板里已经有的就跳过，没有的（老项目）这里补齐，
-	// 这样 service_context.go 不需要手改，gen 也不会跟模板打架。
-	shape := scanSvc(filepath.Join("internal", "svc"))
-	out := filepath.Join("internal", "svc", "dao_gen.go")
-	if shape.HasDAO && shape.HasTransaction {
-		if err := os.Remove(out); err != nil && !os.IsNotExist(err) {
+	// 老版本 gen 会在 svc 里写 repo 访问器和 DAO/Transaction；现在生成物与 ServiceContext 解耦，
+	// 旧文件留着会 import 已删掉的方法，重跑一次 gen 顺手清掉。
+	for _, stale := range []string{
+		filepath.Join("internal", "svc", "repo_gen.go"),
+		filepath.Join("internal", "svc", "dao_gen.go"),
+	} {
+		if err := os.Remove(stale); err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		return nil
 	}
-	return genFile(svcDaoTpl, svcDaoData{
-		Mod:        mod,
-		EmitDAO:    !shape.HasDAO,
-		EmitTx:     !shape.HasTransaction,
-		HasDBField: shape.HasDBField,
-	}, out)
-}
-
-// svcShape 扫 svc 包现有手写/模板代码，决定哪些生成物需要补。
-type svcShape struct {
-	HasDAO         bool
-	HasTransaction bool
-	HasDBField     bool // ServiceContext 上有 DB *gorm.DB 字段
-}
-
-// scanSvc 看 svc 包里有没有 DAO / Transaction / DB 字段。
-// dao_gen.go 是本包生成物，跳过，否则第二次 gen 会误判成"已经存在"。
-func scanSvc(dir string) svcShape {
-	var shape svcShape
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return shape
-	}
-	fset := token.NewFileSet()
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || e.Name() == "dao_gen.go" {
-			continue
-		}
-		f, err := parser.ParseFile(fset, filepath.Join(dir, e.Name()), nil, 0)
-		if err != nil {
-			continue
-		}
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Recv == nil || !isServiceContextRecv(fn.Recv) {
-				continue
-			}
-			switch fn.Name.Name {
-			case "DAO":
-				shape.HasDAO = true
-			case "Transaction":
-				shape.HasTransaction = true
-			}
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			ts, ok := n.(*ast.TypeSpec)
-			if !ok || ts.Name.Name != "ServiceContext" {
-				return true
-			}
-			st, ok := ts.Type.(*ast.StructType)
-			if !ok {
-				return true
-			}
-			for _, fld := range st.Fields.List {
-				for _, nm := range fld.Names {
-					if nm.Name == "DB" {
-						shape.HasDBField = true
-					}
-				}
-			}
-			return true
-		})
-	}
-	return shape
-}
-
-func isServiceContextRecv(recv *ast.FieldList) bool {
-	if recv == nil || len(recv.List) != 1 {
-		return false
-	}
-	switch t := recv.List[0].Type.(type) {
-	case *ast.StarExpr:
-		if id, ok := t.X.(*ast.Ident); ok {
-			return id.Name == "ServiceContext"
-		}
-	case *ast.Ident:
-		return t.Name == "ServiceContext"
-	}
-	return false
-}
-
-// svcDaoData 是 svc/dao_gen.go 的模板数据。
-type svcDaoData struct {
-	Mod        string
-	EmitDAO    bool
-	EmitTx     bool
-	HasDBField bool
+	return nil
 }
 
 // MustRun 是给临时 main 用的：出错直接退出，别静默生成半截代码。
@@ -228,6 +137,27 @@ func genFile(tpl string, data any, out string) error {
 		return err
 	}
 	return os.WriteFile(out, src, 0o644)
+}
+
+// cleanGenerated 删掉目录里由 gorm gen 生成的 *.go（占位文件保留）。
+func cleanGenerated(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if strings.HasPrefix(string(b), "// Code generated by gorm.io/gen") {
+			_ = os.Remove(p)
+		}
+	}
 }
 
 func needXid(metas []modelMeta) bool {

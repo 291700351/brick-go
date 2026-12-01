@@ -1,4 +1,5 @@
-// brick gen：按各服务的 internal/model 生成 query / dao / repo / svc。
+// brick gen：按各服务的 internal/model 生成 query / dao / repo。
+// 生成物与 ServiceContext 无关：repo 只吃 ctx，事务走 ctx，逻辑层直接 repo.NewXxxRepo(ctx)。
 //
 //	brick gen                    # 扫描 ./apps 下的服务模块
 //	brick gen ./apps/order/api   # 只生成某个服务

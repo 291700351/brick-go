@@ -7,8 +7,8 @@ JwtAuth:
   AccessSecret: "CHANGE_ME_jwt_secret"
   AccessExpire: 86400
 
-# 库名与 service 同名不合法（带连字符），上线前改成实际库名。
-# 值为空时 xdao.MustNew 会直接报错，逼你在部署前把连接补上。
+# 只是转发 rpc、不碰库的服务：整段 DB 可以不配，xdao 是懒连接，启动不会连库。
+# 真要用 DAO 而 Dsn 为空时，第一次查询会直接报错，逼你在部署前把连接补上。
 DB:
   Dsn: "root:CHANGE_ME@tcp(127.0.0.1:3306)/brick?charset=utf8mb4&parseTime=True&loc=Local"
   MaxOpenConns: 100

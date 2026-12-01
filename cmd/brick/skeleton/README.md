@@ -4,7 +4,8 @@
 
 ## 这个仓库里有什么
 
-只有业务侧的东西：构建脚本、goctl 模板、示例 api。建服务靠 CLI，仓库里不放脚手架脚本。
+只有业务侧的东西：构建脚本、goctl 模板。建服务、生成 pb 都由 goctl 完成，brick 只做骨架、
+`gen`（query/dao/repo）和依赖版本管理。
 
 **基础库不在这个仓库里。** `xdao` / `xhttp` / `xresp` / `xerr` / `xgen` 等是已发布的
 Go module（`github.com/291700351/brick-go/pkg/...`），各服务在自己的 `go.mod` 里 require。
@@ -13,23 +14,48 @@ Go module（`github.com/291700351/brick-go/pkg/...`），各服务在自己的 `
 ```
 {{NAME}}/
 ├── Makefile             build / vet / test / tidy / gen
+<<<<<<< HEAD
 ├── go.work              工作区，brick api/rpc 会把新服务登记进来
 ├── apis/                .api / .proto 放这里（brick api --api xxx / brick rpc --proto xxx）
 └── template/            goctl 模板（svc 接 DB/dao/事务、model 等）
+=======
+├── go.work               工作区，新建服务后 go work use ./apps/user/api
+├── apis/                 .api / .proto 放这里（位置自由，goctl 直接读）
+└── template/             goctl 模板（xresp / DB 懒连接 / 事务 / model 等）
+>>>>>>> brick-20
 ```
 
-## 快速开始
+## 建 api 服务
 
 ```bash
+<<<<<<< HEAD
 brick api user --api apis/user/v1/user.api              # 1. 建 api 服务（首次会拉依赖）
 vi apps/user/api/internal/model/user.go                 # 2. 定义表结构
 make gen                                                # 3. 生成 query / dao / repo / svc
 make all                                                # 4. 编译
+=======
+mkdir -p apps/user/api && cd apps/user/api
+go mod init userapi
+goctl api go --api ../../../apis/user/v1/user.api --dir . --home ../../../template --test
+
+cd ~/Projects/{{NAME}}
+go work use ./apps/user/api
+brick deps apps/user/api        # 钉住 pkg 版本 + tidy
+vi apps/user/api/internal/model/user.go
+brick gen ./apps/user/api       # 生成 query / dao / repo
+make all
+>>>>>>> brick-20
 ```
 
-建服务统一走 CLI，两个子命令同一套参数：
+`--home` 必须指到本项目的 `template/`，否则用的是 goctl 自带模板（没有 xresp、DB、事务）。
+goctl 对已存在文件不会覆盖（`exists, ignored generation`），要重生成先删文件。
+
+## 建 rpc 服务
+
+pb 与 client 留在 rpc 模块内，消费方 import `<module>/pb`。
 
 ```bash
+<<<<<<< HEAD
 brick api user --api apis/user/v1/user.api   # apps/user/api
 brick rpc user --proto apis/user/v1/user.proto   # apps/user/contract + apps/user/rpc
 brick api order --api apis/order/v1/order.api --root services
@@ -62,28 +88,52 @@ vi apis/user/v1/user.proto && brick rpc user --proto apis/user/v1/user.proto   #
 apps/user/
 ├── contract/     module usercontract     user.proto / pb / client.go
 └── rpc/          module userrpc          etc/ internal/ user.go
+=======
+mkdir -p apps/user/rpc && cd apps/user/rpc
+go mod init userrpc
+cp ../../../apis/user/v1/user.proto ./user.proto     # goctl 只认模块内的 proto
+goctl rpc protoc user.proto \
+  --go_out=./pb --go_opt=paths=source_relative \
+  --go-grpc_out=./pb --go-grpc_opt=paths=source_relative \
+  --zrpc_out=. --home ../../../template
+rm user.proto
+
+cd ~/Projects/{{NAME}}
+go work use ./apps/user/rpc
+brick deps apps/user/rpc
+>>>>>>> brick-20
 ```
 
+proto 里 `option go_package = "<rpc module>/pb"`（如 `userrpc/pb`），`package <域>.v1`。
 rpc 模板已对齐 api：`main` 挂 `xrpc.UnaryServerInterceptor()`（xerr → gRPC status、panic 兜底、
-requestId 进 ctx），`internal/svc` 带 `DB` 与 `Transaction`（`Dsn` 留空就不连库），logic 里
+requestId 进 ctx），`internal/svc` 只放配置——DB 用 `xdao.Init` 登记成懒连接，
+`Dsn` 留空就不连库，只做转发的服务不用配库。
+
 业务错误直接 `return nil, xerr.New(xerr.CodeNotFound, "xxx 不存在")`。
 
-两个模块会被自动登记进 `go.work`，`make all` 会一起编译；rpc 对 contract 是
-`require usercontract v0.0.0 + replace ../contract`，等契约发布到私有仓库后可以换成真实版本。
+## 生成物与 ServiceContext 无关
 
-api 侧接线（只 require `usercontract`）：
+`brick gen` 只写 `internal/query`、`internal/dao/session_gen.go`、`internal/repo/repo_gen.go`，
+不会往 `internal/svc` 塞任何东西。repo 由 ctx 直接构造：
 
 ```go
-// internal/svc：UserRpc zrpc.Client（etc：UserRpc: { Endpoints: ["127.0.0.1:8080"] }）
-c := usercontract.NewUserClient(svcCtx.UserRpc)
-resp, err := c.Ping(ctx, &pb.PingReq{Id: 1})
+r := repo.NewUserRepo(ctx)                 // 事务优先，否则 xdao 默认连接池
+_, err := r.FindById(id)
+
+q := query.Q.User
+_, err = r.Query().Where(q.Status.Eq(1)).Order(q.CreatedAt.Desc()).Page(&page, &size)
 ```
 
+<<<<<<< HEAD
 需要 cli 之外的工具链：`goctl`（`go install github.com/zeromicro/go-zero/tools/goctl@v1.9.2`）
 与 `protoc` + `protoc-gen-go` / `protoc-gen-go-grpc`。
 
 `contract/<域>v1` 已存在时，再跑 `brick rpc <域> --proto ...` 就是"重新生成"：不需要 `--force`，
 只重跑 goctl 并搬 pb；`internal/logic` 是生成时缺则创建、存在则保留，不会被覆盖。
+=======
+事务：`xdao.Tx(ctx, xdao.DB(ctx), func(tx *gorm.DB) error { ctx = xdao.WithTx(ctx, tx); ... })`，
+回调里再用 `repo.NewUserRepo(ctx)` 就落到同一事务。
+>>>>>>> brick-20
 
 ## 版本与补全
 
@@ -106,14 +156,6 @@ go env -w GOPROXY=https://mirrors.aliyun.com/goproxy,https://goproxy.cn,direct
 go env -w GONOSUMDB=github.com/291700351/*
 ```
 
-`GONOSUMDB` 只跳过自家 brick 包的校验和（新 tag 还没进 sum.golang.org），其它依赖照常校验。
-
 如果 `make tidy` 报 `no matching versions for query "latest"`、或者 `xctx` 被解析回 `v0.1.1`
-（旧 module path），跑一次：
-
-```bash
-brick deps
-```
-
-它会扫出各服务实际 import 的 brick 包、摘掉旧的 require、按识别到的版本重新 `go get` 并 tidy。
-`brick api` / `brick rpc` 生成服务时也会直接把版本写进 `go.mod`，不会留 `@latest` 查询。
+（旧 module path），跑一次 `brick deps`：它扫出各服务实际 import 的 brick 包、摘掉旧 require、
+按识别到的版本重新 `go get` 并 tidy。

@@ -34,7 +34,11 @@ const (
 var pkgFallback = unifiedVersionMap(pkgVersion)
 
 // pkgVersion 是当前统一发布版本；与 script/release.sh 打的 tag 保持一致。
+<<<<<<< HEAD
 const pkgVersion = "v0.2.3"
+=======
+const pkgVersion = "v0.2.4"
+>>>>>>> brick-20
 
 // unifiedVersionMap 把统一版本铺到每个 pkg 模块上。
 func unifiedVersionMap(v string) map[string]string {
@@ -45,12 +49,6 @@ func unifiedVersionMap(v string) map[string]string {
 	}
 	return m
 }
-
-// api 模板会 import 的 pkg 模块；rpc 模板另有一套。
-var (
-	apiPkgModules = []string{"xctx", "xdao", "xerr", "xhttp", "xjwt", "xresp", "xvalidator", "xgen"}
-	rpcPkgModules = []string{"xctx", "xdao", "xerr", "xrpc", "xgen"}
-)
 
 // resolvePkgVersion 自动识别某个 pkg 模块当前可用的最新版本（进程内缓存，避免重复查代理）。
 // 取所有来源里最大的版本：用户配的代理、内置镜像、以及 go 自己（含 GOPROXY 里的 direct）。
@@ -315,12 +313,12 @@ func runDeps(args []string) error {
 			root = a
 		}
 	}
-	dirs, err := discover(root)
+	dirs, err := discoverModules(root)
 	if err != nil {
 		return fmt.Errorf("扫描 %s: %w", root, err)
 	}
 	if len(dirs) == 0 {
-		return fmt.Errorf("%s 下没有带 internal/model 的服务模块", root)
+		return fmt.Errorf("%s 下没有 Go 模块（先用 goctl 生成服务并 go mod init）", root)
 	}
 	for _, d := range dirs {
 		fmt.Printf("%-32s deps\n", d)
@@ -425,4 +423,35 @@ func getModules(dir string, names []string) error {
 		return fmt.Errorf("这些模块没拉到（tag 没推上去或代理不可达？）: %s", strings.Join(failed, ", "))
 	}
 	return nil
+}
+
+// discoverModules 找出 root 下所有 Go 模块（不要求 internal/model）：
+// deps 要能修"刚用 goctl 生成、还没建 model"的服务，不能只认 gen 的目标。
+func discoverModules(root string) ([]string, error) {
+	if _, err := os.Stat(root); os.IsNotExist(err) {
+		return nil, nil
+	}
+	var dirs []string
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || d.Name() != "go.mod" {
+			return nil
+		}
+		dirs = append(dirs, filepath.Dir(p))
+		return nil
+	})
+	sort.Strings(dirs)
+	return dirs, err
+}
+
+// tidy 在模块目录跑 go mod tidy。tidy 不认 workspace，必须显式 GOWORK=off，
+// 否则会把工作区里的模块当成已满足、什么都不写。
+func tidy(dir string) error {
+	cmd := exec.Command("go", "mod", "tidy")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	return cmd.Run()
 }

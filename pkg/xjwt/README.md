@@ -3,7 +3,11 @@
 JWT 签发与校验，只接受 HS256（go-zero 同款：`golang-jwt/v4`）。
 
 ```bash
+<<<<<<< HEAD
 go get github.com/291700351/brick-go/pkg/xjwt@v0.2.3
+=======
+go get github.com/291700351/brick-go/pkg/xjwt@v0.2.4
+>>>>>>> brick-20
 ```
 
 ## 配置与构造

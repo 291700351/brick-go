@@ -2,6 +2,8 @@ package xdao
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"sync/atomic"
 
 	"gorm.io/gorm"
@@ -14,14 +16,53 @@ import (
 // 单库单服务是常态；多库或测试里要换库，用 SetDefault 显式指定。
 var defaultDB atomic.Pointer[gorm.DB]
 
+// Init 只登记配置、不建连接。模板在 NewServiceContext 里调它，
+// 于是"只转发 rpc、压根不碰库"的服务不配 Dsn 也能起来，
+// 第一次真正取连接（DAO/Transaction/DB）时才连库。
+var (
+	initCfg  Config
+	initSet  atomic.Bool
+	initOnce sync.Once
+	initErr  error
+)
+
+// Init 登记懒连接配置，进程内可重复调用，以最后一次为准（已建立的连接不会重建）。
+func Init(cfg Config) {
+	initCfg = cfg
+	initSet.Store(true)
+}
+
+// lazyDB 首次取连接时才真正连库；配置为空说明这个服务不用库，返回 nil。
+func lazyDB() *gorm.DB {
+	if db := defaultDB.Load(); db != nil {
+		return db
+	}
+	if !initSet.Load() {
+		return nil
+	}
+	initOnce.Do(func() {
+		db, err := New(initCfg)
+		if err != nil {
+			initErr = err
+			return
+		}
+		defaultDB.Store(db)
+	})
+	if initErr != nil {
+		panic(fmt.Errorf("xdao: 懒连接失败（检查 DB.Dsn）: %w", initErr))
+	}
+	return defaultDB.Load()
+}
+
 // SetDefault 注册进程默认连接池。多次调用以最后一次为准。
 func SetDefault(db *gorm.DB) {
 	defaultDB.Store(db)
 }
 
-// Default 返回默认连接池；没注册过时是 nil。
+// Default 返回默认连接池：显式 SetDefault 过的优先，其次是 Init 登记的懒连接配置。
+// 都没有（纯转发服务）时返回 nil。
 func Default() *gorm.DB {
-	return defaultDB.Load()
+	return lazyDB()
 }
 
 // txKey 是 ctx 里存事务句柄的私有 key，外面拿不到，不会和别的包撞。

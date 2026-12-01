@@ -3,7 +3,11 @@
 参数校验 + 中文文案，错误直接是 `*xerr.Error`（code 10001）。
 
 ```bash
+<<<<<<< HEAD
 go get github.com/291700351/brick-go/pkg/xvalidator@v0.2.3
+=======
+go get github.com/291700351/brick-go/pkg/xvalidator@v0.2.4
+>>>>>>> brick-20
 ```
 
 ## 用法
