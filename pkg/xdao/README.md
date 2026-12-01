@@ -84,6 +84,40 @@ xdao.Ping(db)     // 启动时可选的连通性检查
 xdao.Close(db)    // 优雅关闭
 ```
 
+## 多库路由（主库 + 报表库 / 租户库）
+
+默认池的用法完全不变。额外库用 `Register` 登记名字，用 `WithDB` 把"这次请求用哪个库"放进
+ctx，`dao.From(ctx)` 和所有 repo 自动跟随，**生成物一行都不用改**：
+
+```go
+main := xdao.MustNew(mainCfg)
+report := xdao.MustNew(reportCfg)
+
+xdao.SetDefault(main)
+xdao.Register("report", report)      // 名字自取：report / tenant42 / cold ...
+xdao.Register("", otherDB)           // 空名字或 "default" 等价于 SetDefault
+
+ctx = xdao.WithDB(ctx, "report")     // 这个 ctx 派生的所有 repo 都打到 report 库
+orders, err := repo.NewOrderRepo(ctx).Query().Find()
+```
+
+解析顺序：**事务 > ctx 指定的库 > 默认池**。
+
+| API | 说明 |
+| --- | --- |
+| `Register(name, db)` / `Unregister(name)` | 登记 / 移除命名池，重复登记以最后一次为准 |
+| `Named(name)` / `Names()` | 取单个 / 列出已登记的名字，配置写错时排查用 |
+| `WithDB(ctx, name)` / `DBName(ctx)` | 把库名绑进 ctx / 读出来；名字会去空格 |
+| `DBOf(ctx, name)` | 显式取，返回 `(*gorm.DB, error)`，名字不存在是 error 不是 panic |
+| `RunTxOn(ctx, name, fn)` | 在指定库上开事务；`RunTx` 则用 ctx 上指定的库（没指定就是默认库） |
+
+几个边界：
+
+- **事务内不换库**：外层已有事务时一律复用，不嵌套 savepoint；一个事务只属于一个连接池。
+- **跨库写不是一个事务**：主库和报表库各自提交，一致性靠补偿/消息，别指望一起回滚。
+- **写错库名是配置错误**：`DB(ctx)` 会 panic（和懒连接失败一致），不想 panic 就先用 `DBOf`。
+- **只影响走 ctx 的地方**：显式 `DBFrom(ctx, myDB)` 传进来的连接仍然优先。
+
 ## 模型
 
 两套基座，都满足 `ChainDao` 的约束 `xdao.Base`（`GetId() int64` + 标记方法 `XdaoBase()`）：
