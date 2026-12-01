@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # 统一版本发布：pkg/* 与 cmd/brick 打同一个版本 tag，并（可选）重置旧 tag、推送到远端。
 #
-#   ./script/release.sh v0.2.1                 # 只在本机打 tag
-#   ./script/release.sh v0.2.1 --reset         # 本机打 tag + 删掉本机旧 tag
-#   ./script/release.sh v0.2.1 --reset --push  # 上面两步 + 删远端旧 tag + 推新 tag
+#   ./script/release.sh v0.2.2                 # 只在本机打 tag
+#   ./script/release.sh v0.2.2 --reset         # 本机打 tag + 删掉本机旧 tag
+#   ./script/release.sh v0.2.2 --reset --push  # 上面两步 + 删远端旧 tag + 推新 tag
 #
 # Go 的多模块仓库里，子目录模块的 tag 必须是 "<模块目录>/v<版本>"，
-# 例如 pkg/xerr/v0.2.1；cmd/brick 的 tag 是 cmd/brick/v0.2.1。版本号统一，方便对照。
+# 例如 pkg/xerr/v0.2.2；cmd/brick 的 tag 是 cmd/brick/v0.2.2。版本号统一，方便对照。
 #
 # --reset 会删除 pkg/* 与 cmd/brick 下所有旧版本 tag（远端的也删），
 # 让 go get 只看到当前这一个版本。删远端 tag 的前提是网络能推到 GitHub。
@@ -18,7 +18,7 @@ usage() {
 	cat >&2 <<'EOF'
 用法: ./script/release.sh <版本> [--reset] [--push] [--dry-run]
 
-  <版本>      统一版本号，如 v0.2.1（不带 v 也认，会自动补）
+  <版本>      统一版本号，如 v0.2.2（不带 v 也认，会自动补）
   --reset     删除 pkg/* 与 cmd/brick 的旧 tag（本机 + 远端）
   --push      推送 tag 到 origin（需要能访问 GitHub）
   --dry-run   只打印会做什么，不真的执行

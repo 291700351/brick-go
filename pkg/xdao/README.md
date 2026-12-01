@@ -4,7 +4,7 @@ GORM 接入层：连接池、SQL 日志、两套 BaseModel、`ChainDao`（基于
 全表写守卫、分页、轻量 op 日志、事务入口。
 
 ```bash
-go get github.com/291700351/brick-go/pkg/xdao@v0.2.1
+go get github.com/291700351/brick-go/pkg/xdao@v0.2.2
 go get gorm.io/gen@v0.3.29
 ```
 

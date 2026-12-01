@@ -136,18 +136,25 @@ func genModule(dir string) error {
 // ensureXgen 保证目标模块 require 了 pkg/xgen：没有就 go get 一次。
 // 生成逻辑随库走，项目里不需要本地副本，所以依赖是版本号而不是源码路径。
 func ensureXgen(dir string) error {
-	c := exec.Command("go", "list", "-m", xgenModule)
-	c.Dir = dir
-	if err := c.Run(); err == nil {
-		return nil
-	}
 	// 不用 @latest：新 tag 刚推上去时代理的 latest 索引常常还是 404，
 	// 所以先自动识别可用版本（代理 @v/list → go list → 内置兜底），再按显式版本拉。
 	v := resolvePkgVersion("xgen")
 	if v == "" {
 		return errors.New("解析 " + xgenModule + " 版本失败：代理不可达且没有内置版本")
 	}
-	fmt.Fprintf(os.Stderr, "  依赖里没有 %s，执行 go get %s@%s\n", xgenModule, xgenModule, v)
+
+	// 已经 require 过也未必是当前版本：项目被旧 CLI 钉在 v0.2.0 后，
+	// 光判断"能解析"就会一直拿旧 xgen 生成，新功能永远出不来，所以这里要比版本。
+	cur := moduleVersion(dir, xgenModule)
+	if cur != "" && maxVersion([]string{cur, v}) == cur {
+		return nil
+	}
+
+	if cur == "" {
+		fmt.Fprintf(os.Stderr, "  依赖里没有 %s，执行 go get %s@%s\n", xgenModule, xgenModule, v)
+	} else {
+		fmt.Fprintf(os.Stderr, "  %s 当前 %s，升级到 %s（执行 go get %s@%s）\n", xgenModule, cur, v, xgenModule, v)
+	}
 	cmd := exec.Command("go", "get", xgenModule+"@"+v)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GONOSUMDB="+pkgSumDBPattern)
@@ -156,6 +163,22 @@ func ensureXgen(dir string) error {
 		return fmt.Errorf("拉取 %s@%s 失败（网络或代理？可手动 go get %s@%s）: %w", xgenModule, v, xgenModule, v, err)
 	}
 	return nil
+}
+
+// moduleVersion 取模块当前 require 到的版本；没有 require 或解析失败返回空。
+func moduleVersion(dir, mod string) string {
+	cmd := exec.Command("go", "list", "-m", "-f", "{{.Version}}", mod)
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	v := strings.TrimSpace(string(out))
+	if v == "" || v == "(devel)" {
+		return ""
+	}
+	return v
 }
 
 // modelTypes 只取 internal/model 下导出的、字面定义成 struct 的类型；

@@ -3,7 +3,7 @@
 统一错误模型：**业务码给客户端分支，HTTP 状态给网关/监控**。
 
 ```bash
-go get github.com/291700351/brick-go/pkg/xerr@v0.2.1
+go get github.com/291700351/brick-go/pkg/xerr@v0.2.2
 ```
 
 ## 一句话用法
