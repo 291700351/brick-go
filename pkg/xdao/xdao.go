@@ -10,13 +10,24 @@ import (
 	"strings"
 	"time"
 
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
 )
 
-// Config 连接配置。Dsn 为空时用下面的字段拼装。
+// Config 连接配置。
+//
+// Driver 决定用哪种数据库：mysql（默认）/ postgres / sqlite / sqlserver，
+// 其它方言用 RegisterDriver 注册后在这里写驱动名。换库只改 Driver + Dsn，
+// 连接池、日志、事务、分页、错误翻译这些上层能力与数据库无关。
 type Config struct {
+	// Driver 数据库类型，空值按 mysql 处理（兼容只有 Dsn 的老配置）。
+	Driver string
+
+	// Dsn 连接串，格式随 Driver 变化：
+	//   mysql     root:pass@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=True&loc=Local
+	//   postgres  host=127.0.0.1 user=postgres password=pass dbname=app port=5432 sslmode=disable
+	//   sqlite    /var/data/app.db 或 :memory:（内存库，进程退出即丢）
+	//   sqlserver sqlserver://sa:pass@127.0.0.1:1433?database=app
 	Dsn string
 
 	MaxOpenConns    int
@@ -43,7 +54,12 @@ func New(cfg Config) (*gorm.DB, error) {
 		return nil, errors.New("xdao: dsn is empty")
 	}
 
-	db, err := gorm.Open(mysql.Open(cfg.Dsn), &gorm.Config{
+	dialector, err := openDialector(cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	db, err := gorm.Open(dialector, &gorm.Config{
 		// 单条写操作不需要额外开事务，需要时用 xdao.Tx
 		SkipDefaultTransaction:                   true,
 		PrepareStmt:                              !cfg.DisablePrepareStmt,
@@ -56,7 +72,7 @@ func New(cfg Config) (*gorm.DB, error) {
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("xdao: open mysql: %w", err)
+		return nil, fmt.Errorf("xdao: open %s: %w", normalizeDriver(cfg.Driver), err)
 	}
 
 	// 逐条 SQL 的轻量 op 日志，按配置打开
@@ -67,8 +83,21 @@ func New(cfg Config) (*gorm.DB, error) {
 		return nil, fmt.Errorf("xdao: get sql.DB: %w", err)
 	}
 
-	sqlDB.SetMaxOpenConns(withDefault(cfg.MaxOpenConns, 50))
-	sqlDB.SetMaxIdleConns(withDefault(cfg.MaxIdleConns, 10))
+	maxOpen := withDefault(cfg.MaxOpenConns, 50)
+	maxIdle := withDefault(cfg.MaxIdleConns, 10)
+	if normalizeDriver(cfg.Driver) == "sqlite" {
+		// sqlite 一把写锁：连接开多了只会互相等锁。
+		// :memory: 更极端——每个连接一份独立数据，多连接直接"丢表"，所以强制单连接。
+		if cfg.MaxOpenConns <= 0 {
+			maxOpen = 1
+		}
+		if cfg.MaxIdleConns <= 0 {
+			maxIdle = 1
+		}
+	}
+
+	sqlDB.SetMaxOpenConns(maxOpen)
+	sqlDB.SetMaxIdleConns(maxIdle)
 	sqlDB.SetConnMaxLifetime(withDuration(cfg.ConnMaxLifetime, time.Hour))
 	if cfg.ConnMaxIdleTime > 0 {
 		sqlDB.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)

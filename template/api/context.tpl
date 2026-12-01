@@ -37,6 +37,7 @@ func NewServiceContext(c {{.config}}) *ServiceContext {
 	// 第一次真正用到 DAO / RunTx（brick gen 生成的那些）时才连库。
 	// 多库场景用 xdao.SetDefault(db) 显式指定当前要用的那个。
 	xdao.Init(xdao.Config{
+		Driver:          c.DB.Driver,
 		Dsn:             c.DB.Dsn,
 		MaxOpenConns:    c.DB.MaxOpenConns,
 		MaxIdleConns:    c.DB.MaxIdleConns,

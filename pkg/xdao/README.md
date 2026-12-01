@@ -8,7 +8,9 @@ go get github.com/291700351/brick-go/pkg/xdao@v0.3.5
 go get gorm.io/gen@v0.3.29
 ```
 
-依赖：`gorm.io/gorm`、`gorm.io/driver/mysql`、`gorm.io/gen`、`go-zero/core/logx`（只为日志出口一致）。
+依赖：`gorm.io/gorm`、`gorm.io/gen`、`go-zero/core/logx`（只为日志出口一致）。
+数据库驱动按需内置：`gorm.io/driver/mysql`（默认）、`gorm.io/driver/postgres`、
+`gorm.io/driver/sqlserver`、`github.com/glebarez/sqlite`（纯 Go，不依赖 CGO）。
 
 > `gorm.io/gen` 在 Go 1.26+ 下要配较新的 `golang.org/x/tools`，版本过低会在生成时报 `invalid array length -delta * delta`。
 
@@ -16,6 +18,7 @@ go get gorm.io/gen@v0.3.29
 
 ```go
 db := xdao.MustNew(xdao.Config{
+    Driver:          "mysql",   // mysql（默认，可省）/ postgres / sqlite / sqlserver
     Dsn:             "root:pass@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=True&loc=Local",
     MaxOpenConns:    50,
     MaxIdleConns:    10,
@@ -32,7 +35,8 @@ db := xdao.MustNew(xdao.Config{
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
-| `Dsn` | 必填 | 空或空白直接报错，不会拿到半残的连接 |
+| `Driver` | mysql | 数据库类型，空值按 mysql；别名 `mariadb`/`postgresql`/`sqlite3`/`mssql` 自动归一 |
+| `Dsn` | 必填 | 按 `Driver` 决定的连接串，空或空白直接报错 |
 | `MaxOpenConns` / `MaxIdleConns` | 50 / 10 | `<=0` 用默认 |
 | `ConnMaxLifetime` | 1h | `<=0` 用默认 |
 | `ConnMaxIdleTime` | 不设置 | 只在 `>0` 时生效 |
@@ -42,6 +46,36 @@ db := xdao.MustNew(xdao.Config{
 | `TablePrefix` | 空 | 表名前缀 |
 | `DisablePrepareStmt` | false | 关掉 prepared statement 缓存 |
 | `OpLog` | false | 逐条 SQL 打一行 `op/表/行数/耗时` |
+
+## 支持哪些数据库
+
+| Driver | DSN 写法 | 备注 |
+| --- | --- | --- |
+| `mysql`（默认） | `root:pass@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=True&loc=Local` | 兼容 `mariadb`、TiDB 这类 MySQL 协议库 |
+| `postgres` | `host=127.0.0.1 user=postgres password=pass dbname=app port=5432 sslmode=disable` | 别名 `pg` / `postgresql` |
+| `sqlite` | `/var/data/app.db`，或 `:memory:` | 纯 Go 实现，无 CGO；连接池自动收敛为 1（内存库多连接会"丢表"） |
+| `sqlserver` | `sqlserver://sa:pass@127.0.0.1:1433?database=app` | 别名 `mssql` |
+
+上层能力（连接池、日志、分页、`RunTx`、`ChainDao`、错误翻译）与数据库无关：
+`TranslateError: true` 让各家驱动把唯一键/外键冲突翻译成 `gorm.ErrDuplicatedKey` /
+`gorm.ErrForeignKeyViolated`，所以 `xerr.ErrConflict` 的映射不用按库分支。
+
+不想把某些驱动编进二进制（体积敏感的服务）：
+
+```bash
+go build -tags "nopostgres nosqlserver nosqlite" ./...
+```
+
+接其它方言（OceanBase、DuckDB、ClickHouse 等）：
+
+```go
+xdao.RegisterDriver("oceanbase", func(cfg xdao.Config) (gorm.Dialector, error) {
+    return mysql.Open(cfg.Dsn), nil   // 协议兼容的，复用现成 dialector 即可
+})
+xdao.New(xdao.Config{Driver: "oceanbase", Dsn: "..."})
+```
+
+`xdao.Drivers()` 返回已注册的驱动名，配置写错时报错信息里也会列出来。
 
 内置 `SkipDefaultTransaction: true`（单条写不加事务）、`TranslateError: true`（唯一键冲突变成 `gorm.ErrDuplicatedKey`，不用解析 1062）。
 

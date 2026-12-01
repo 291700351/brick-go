@@ -18,7 +18,10 @@ type Config struct {
 
 	// DB 直接映射 xdao.Config，字段名保持一一对应，减少一层转换。
 	DB struct {
-		Dsn             string
+		// Driver 数据库类型：mysql（默认）/ postgres / sqlite / sqlserver，
+		// 其它方言用 xdao.RegisterDriver 注册后在这里写驱动名。
+		Dsn             string `json:",optional"`
+		Driver          string `json:",default=mysql"`
 		MaxOpenConns    int    `json:",default=100"`
 		MaxIdleConns    int    `json:",default=20"`
 		ConnMaxLifetime int    `json:",default=3600"` // 秒
