@@ -3,8 +3,8 @@ module github.com/291700351/brick-go/pkg/xdao
 go 1.27.3
 
 require (
-	github.com/291700351/brick-go/pkg/xerr v0.3.4
-	github.com/291700351/brick-go/pkg/xresp v0.3.4
+	github.com/291700351/brick-go/pkg/xerr v0.3.5
+	github.com/291700351/brick-go/pkg/xresp v0.3.5
 	github.com/zeromicro/go-zero v1.6.6
 	gorm.io/driver/mysql v1.5.7
 	gorm.io/gen v0.3.29
@@ -19,7 +19,7 @@ replace (
 
 require (
 	filippo.io/edwards25519 v1.1.0 // indirect
-	github.com/291700351/brick-go/pkg/xctx v0.3.4 // indirect
+	github.com/291700351/brick-go/pkg/xctx v0.3.5 // indirect
 	github.com/fatih/color v1.17.0 // indirect
 	github.com/go-sql-driver/mysql v1.8.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
