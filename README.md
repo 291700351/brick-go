@@ -221,14 +221,22 @@ git push origin master                       # tag 必须指向已推送的提�
 
 脚本做的事：
 
-1. 工作区干净检查、`HEAD == origin/master` 检查；
-2. 校验 `pkg/*/go.mod` 里 brick 内部依赖已经是目标版本（版本归一化没做完就退出）；
-3. `--reset`：删掉 `pkg/*/v*` 与 `cmd/brick/v*` 的旧 tag（远端一并删）；
-4. 给 `pkg/*`（10 个模块）+ `cmd/brick` 打 annotated tag；
-5. `--push`：`git push --force` 逐个推 tag（重置后同一版本号指向新提交，必须 force）。
+1. 工作区干净检查；
+2. **自动版本归一化**：把 `pkg/*/go.mod` 的内部依赖、`cmd/brick/deps.go` 的 `pkgVersion`、
+   README 示例版本一起改成目标版本，然后自动提交 `chore(release): 统一版本 vX.Y.Z`——不用再手工改三处；
+3. 复查归一化结果（漏改会直接退出）；
+4. `--push`：先把上面那个提交推到 `origin/master`（tag 必须指向远端存在的提交）；
+5. `--reset`：删掉 `pkg/*/v*` 与 `cmd/brick/v*` 的旧 tag（远端一并删）；
+6. 给 `pkg/*`（10 个模块）+ `cmd/brick` 打 annotated tag；
+7. `--push`：`git push --force` 逐个推 tag（重置后同一版本号指向新提交，必须 force）。
 
-版本号只在一个地方改：`cmd/brick/deps.go` 里的 `pkgVersion` 常量（`pkgFallback` 由它铺满各模块）。
-**改版本时三处要一起改**：`pkgVersion`、`pkg/*/go.mod` 里的互相依赖、以及 README 里的示例版本。
+也就是说日常发版只要一条命令（工作区干净即可）：
+
+```bash
+./script/release.sh v0.2.6 --reset --push
+```
+
+版本号的事实来源是 `cmd/brick/deps.go` 的 `pkgVersion`，其它地方由脚本改写，不用手维护。
 
 删掉旧 tag 后，老项目里的 `go.mod`/`go.sum` 会因为找不到旧版本而报错，让它跑一次
 `brick deps`（见上节）把依赖升到统一版本即可。

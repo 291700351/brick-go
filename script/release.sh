@@ -22,6 +22,10 @@ usage() {
   --reset     删除 pkg/* 与 cmd/brick 的旧 tag（本机 + 远端）
   --push      推送 tag 到 origin（需要能访问 GitHub）
   --dry-run   只打印会做什么，不真的执行
+
+脚本会自动做版本归一化：把 pkg/*/go.mod 的内部依赖、cmd/brick/deps.go 的 pkgVersion、
+README 里的示例版本一起改成目标版本，并自动提交（所以要求工作区干净）。
+带 --push 时这个提交会随 master 一起推上去。
 EOF
 	exit 1
 }
@@ -81,14 +85,35 @@ if [ -n "$(git status --porcelain)" ]; then
 	exit 1
 fi
 
-# 2. 提交必须先到远端，否则 tag 指向一个别人拉不到的提交
-if git rev-parse -q --verify refs/remotes/origin/master >/dev/null 2>&1; then
-	if [ "$(git rev-parse HEAD)" != "$(git rev-parse refs/remotes/origin/master)" ]; then
-		echo "注意: HEAD 与 origin/master 不一致，先 git push origin master，再跑这个脚本" >&2
+# 2. 版本归一化：pkg/*/go.mod 内部依赖 + deps.go 的 pkgVersion + README 示例版本
+#    以前这一步要手工改三处，漏一处脚本就退出；现在脚本自己改并提交。
+normalize_versions() {
+	local target="$1" f
+	for f in pkg/*/go.mod; do
+		[ -f "$f" ] || continue
+		sed -i -E "s#(github\.com/291700351/brick-go/pkg/[a-z]+ )v[0-9]+\.[0-9]+\.[0-9]+#\1${target}#g" "$f"
+	done
+	sed -i -E "s#(const pkgVersion = \")v[0-9]+\.[0-9]+\.[0-9]+(\")#\1${target}\2#" cmd/brick/deps.go
+	for f in README.md pkg/*/README.md; do
+		[ -f "$f" ] || continue
+		sed -i -E "s#(brick-go/pkg/[a-z]+@)v[0-9]+\.[0-9]+\.[0-9]+#\1${target}#g" "$f"
+		sed -i -E "s#(brick-go/pkg/[a-z]+ )v[0-9]+\.[0-9]+\.[0-9]+#\1${target}#g" "$f"
+	done
+}
+
+if [ "$dry" = 1 ]; then
+	echo "+ 版本归一化 -> $ver（pkg/*/go.mod、cmd/brick/deps.go、README）"
+else
+	echo "版本归一化 -> $ver"
+	normalize_versions "$ver"
+	if [ -n "$(git status --porcelain)" ]; then
+		git add -A
+		git commit -q -m "chore(release): 统一版本 $ver"
+		echo "已提交: $(git rev-parse --short HEAD) chore(release): 统一版本 $ver"
 	fi
 fi
 
-# 3. 校验 pkg 模块之间的依赖版本已经是目标版本（版本归一化的一部分）
+# 3. 复查：归一化之后所有内部依赖都应该是目标版本
 bad=0
 for d in "${modules[@]}"; do
 	[ -f "$d/go.mod" ] || continue
@@ -99,15 +124,28 @@ for d in "${modules[@]}"; do
 		bad=1
 	done < <(grep -oE 'github\.com/291700351/brick-go/pkg/[a-z]+ v[0-9]+\.[0-9]+\.[0-9]+' "$d/go.mod" | awk '{print $2}')
 done
-[ "$bad" = 0 ] || {
-	echo "先把 pkg/*/go.mod 里互相依赖的版本改成 $ver" >&2
+if [ "$dry" != 1 ] && [ "$bad" != 0 ]; then
+	echo "归一化后仍不一致，检查上面的文件" >&2
 	exit 1
-}
+fi
+
+# 4. 提交必须先到远端，否则 tag 指向一个别人拉不到的提交（--push 时顺手推）
+if [ "$push" = 1 ] && [ "$dry" != 1 ]; then
+	if git rev-parse -q --verify refs/remotes/origin/master >/dev/null 2>&1 &&
+		[ "$(git rev-parse HEAD)" != "$(git rev-parse refs/remotes/origin/master)" ]; then
+		echo "推送 master（tag 必须指向远端存在的提交）"
+		run git push origin HEAD:master
+	fi
+elif git rev-parse -q --verify refs/remotes/origin/master >/dev/null 2>&1; then
+	if [ "$(git rev-parse HEAD)" != "$(git rev-parse refs/remotes/origin/master)" ]; then
+		echo "注意: HEAD 与 origin/master 不一致，先 git push origin master，再跑这个脚本" >&2
+	fi
+fi
 
 echo "统一版本: $ver"
 echo "模块数量: ${#modules[@]}"
 
-# 4. 删除旧 tag（本机 + 远端）
+# 5. 删除旧 tag（本机 + 远端）
 if [ "$reset" = 1 ]; then
 	old=()
 	while IFS= read -r t; do
@@ -129,7 +167,7 @@ if [ "$reset" = 1 ]; then
 	fi
 fi
 
-# 5. 打 tag
+# 6. 打 tag
 for d in "${modules[@]}"; do
 	tag="$d/$ver"
 	if git rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1; then
@@ -140,7 +178,7 @@ for d in "${modules[@]}"; do
 	echo "tag: $tag"
 done
 
-# 6. 推送
+# 7. 推送
 if [ "$push" = 1 ]; then
 	# --force：--reset 之后同一个版本号可能被重新指向新提交
 	for d in "${modules[@]}"; do
