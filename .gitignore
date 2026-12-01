@@ -41,3 +41,6 @@ _gentmp/
 # .vscode/
 /cmd/brick/pack
 /scaffold-probe
+
+# 本地构建的 CLI 二进制，不要提交
+/brick

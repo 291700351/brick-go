@@ -110,13 +110,9 @@ func renderReadme(dir, module string) error {
 func printNextSteps(dir string, opts newOptions) {
 	fmt.Printf("\n完成: %s   module: %s\n\n下一步:\n", dir, opts.newModule)
 	fmt.Println("  cd " + dir)
-<<<<<<< HEAD
-	fmt.Println("  brick api user --api apis/user/v1/user.api             # 建第一个 api 服务")
-=======
 	fmt.Println("  mkdir -p apps/user/api && cd apps/user/api && go mod init userapi")
 	fmt.Println("  goctl api go --api ../../../apis/user/v1/user.api --dir . --home ../../../template")
 	fmt.Println("  cd - && go work use ./apps/user/api && brick deps apps/user/api")
->>>>>>> brick-20
 	fmt.Println("  vi apps/user/api/internal/model/user.go               # 定义表")
 	fmt.Println("  make gen                                              # 生成 query/dao/repo")
 	fmt.Println("  make all                                              # 编译")

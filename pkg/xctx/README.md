@@ -3,11 +3,7 @@
 请求级 context 键：链路 Id、登录用户 Id、角色。**零第三方依赖**。
 
 ```bash
-<<<<<<< HEAD
-go get github.com/291700351/brick-go/pkg/xctx@v0.2.3
-=======
 go get github.com/291700351/brick-go/pkg/xctx@v0.2.4
->>>>>>> brick-20
 ```
 
 ## 用法

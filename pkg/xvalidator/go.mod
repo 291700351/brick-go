@@ -4,11 +4,7 @@ go 1.27.3
 
 require (
 	github.com/go-playground/validator/v10 v10.26.0
-<<<<<<< HEAD
-	github.com/291700351/brick-go/pkg/xerr v0.2.3
-=======
 	github.com/291700351/brick-go/pkg/xerr v0.2.4
->>>>>>> brick-20
 )
 
 require (
