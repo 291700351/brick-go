@@ -312,6 +312,9 @@ role := xctx.Role(l.ctx)
 | `5xxxx` | 系统（50000 内部 / 50200 上游） | 500/502 |
 
 - 业务错误默认 HTTP 200，只有认证/权限/限流这类"客户端该走特定分支"的才带非 200 状态。
+- 普通 `errors.New` / `fmt.Errorf` / gorm 原始错误一律 `50000`，文案不外露；要对外可见必须用
+  `xerr.New(code, msg)`。存量错误不想改调用点，就在启动时 `xerr.Register(...)` 登记映射
+  （见 [pkg/xerr README](pkg/xerr/README.md)）。
 - `requestId` 由 `xhttp.RequestId()` 中间件生成或透传，写进 ctx，SQL 日志与响应体共用一个值。
 - handler 侧无需关心：模板生成的 `main` 已注册 `httpx.SetErrorHandlerCtx(xresp.ErrorHandlerCtx)` 与 `rest.WithNotFoundHandler`。
 

@@ -93,12 +93,16 @@ func WithCause(base *Error, cause error) *Error {
 
 // Cause 把任意 error 归一成 *Error：
 //   - 已是 *Error：原样返回
+//   - 命中 Register/RegisterType/RegisterMessage 登记过的规则：返回登记的目标错误
 //   - 其它（gorm/sql/json/panic 包装等）：归为 ErrInternal，原因留在 cause 里打日志
 func Cause(err error) *Error {
 	if err == nil {
 		return nil
 	}
 	if e, ok := errors.AsType[*Error](err); ok && e != nil {
+		return e
+	}
+	if e := lookup(err); e != nil {
 		return e
 	}
 	return WithCause(ErrInternal, err)

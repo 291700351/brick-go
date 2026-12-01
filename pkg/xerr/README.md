@@ -95,3 +95,33 @@ cd pkg/xerr && go test -cover ./...
 ```
 
 覆盖：构造、`HTTPStatus`（含 nil 与 Status<=0）、`WithCause` 不污染全局、`Cause` 归一、`Code`、`Is` 按码匹配、`Error()` 文案。
+
+## 已知错误映射：Register / RegisterType / RegisterMessage
+
+`Cause` 默认只认 `*xerr.Error`，其它一律 `50000`（不泄露内部细节）。存量代码里那些
+"有业务含义但还没包成 `*Error`"的错误，可以显式登记成对外错误，**不改任何调用点**：
+
+```go
+func init() {
+    // 哨兵 error（errors.Is 匹配，包装几层都能命中）
+    xerr.Register(ErrUserNotFound, xerr.New(xerr.CodeNotFound, "用户不存在"))
+
+    // 类型化错误（errors.As 匹配），适合 SDK / json / 下游客户端
+    xerr.RegisterType[*json.UnmarshalTypeError](xerr.ErrParamInvalid)
+
+    // 固定文案（精确匹配），只用于收尾存量代码；文案一改就失效
+    xerr.RegisterMessage("record not found", xerr.ErrRecordNotFound)
+}
+```
+
+规则：
+
+- 先登记的优先，同一个错误重复登记不会覆盖前者；
+- 已注册的错误直接返回登记的 `*Error`，不会重复包 cause；
+- 未登记的错误行为不变：`CodeInternal / 50000`；
+- `xerr.Map(err)` 是"只做映射、不做兜底"的版本，未命中原样返回；
+- 注册表是进程级全局，测试里用 `xerr.ResetRegistry()` 清理。
+
+为什么不在 `xerr` 里硬编码 gorm 错误：那会让基础包依赖 gorm，而且 gorm 的错误文案
+（SQL 片段、表名）可能被带进响应体。`xdao.TranslateGormErr` 已经在 dao/repo 层做了
+安全的那部分转换（NotFound / 唯一键冲突 / 参数错误），不需要再注册。
