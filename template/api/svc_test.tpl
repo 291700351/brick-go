@@ -24,6 +24,6 @@ func TestNewServiceContext(t *testing.T) {
 	svcCtx := NewServiceContext(c)
 	require.NotNil(t, svcCtx)
 	assert.Equal(t, c, svcCtx.Config)
-	// 连接池注册到 xdao 默认槽位，gen 生成的 DAO / Transaction 从这里取连接
+	// 连接池注册到 xdao 默认槽位，repo 里的 xdao.DB(ctx) 从这里取连接
 	assert.NotNil(t, xdao.Default())
 }

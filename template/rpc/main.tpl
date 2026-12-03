@@ -32,6 +32,7 @@ func main() {
 	// 与 api 模板同一套 xdao.Config 字段。Init 只登记配置不连库：
 	// 只做计算/转发的 rpc 不配 Dsn 也能启动，真用到 DAO 时才连接。
 	xdao.Init(xdao.Config{
+		Driver:             c.DB.Driver,
 		Dsn:                c.DB.Dsn,
 		MaxOpenConns:       c.DB.MaxOpenConns,
 		MaxIdleConns:       c.DB.MaxIdleConns,

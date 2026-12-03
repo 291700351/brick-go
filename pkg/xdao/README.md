@@ -143,11 +143,45 @@ func (*Order) TableName() string { return "orders" }
 - `XdaoBase()` 是标记方法：自己手写一个 `Id int64` 的结构体不满足约束，编译期就挡住。
 - 雪花赋值是 **Create 回调**，所以不要在内嵌结构上写 `BeforeCreate`——GORM 看不见提升方法。
 
-## 生成物：Session → ChainDao
+## 手写 repo（默认姿势）
 
-每张表的 DO 与查询接口由 `gorm.io/gen` 生成，生成引擎在 `pkg/xgen`，项目里跑 `brick gen`
-（`make gen`）即可，不要手写也不要复制 xgen 源码。
-服务里拿到的是 `dao.Session`，一次请求一个，绑定该请求的 ctx：
+不需要任何代码生成：`xdao.DB(ctx)` 拿连接，`xdao.TranslateGormErr` 归一错误，
+`xdao.RunTx` 管事务。一个 repo 就是普通 Go 代码：
+
+```go
+type UserRepo struct{ ctx context.Context }
+
+func NewUserRepo(ctx context.Context) *UserRepo { return &UserRepo{ctx: ctx} }
+
+func (r *UserRepo) FindById(id int64) (*model.User, error) {
+    var u model.User
+    if err := xdao.DB(r.ctx).First(&u, id).Error; err != nil {
+        return nil, xdao.TranslateGormErr(err)
+    }
+    return &u, nil
+}
+
+func (r *UserRepo) Page(status int8, page, size int) ([]*model.User, int64, error) {
+    q := xdao.DB(r.ctx).Model(&model.User{}).Where("status = ?", status)
+    var total int64
+    if err := q.Count(&total).Error; err != nil {
+        return nil, 0, xdao.TranslateGormErr(err)
+    }
+    var list []*model.User
+    err := q.Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&list).Error
+    return list, total, xdao.TranslateGormErr(err)
+}
+```
+
+`xdao.DB(ctx)` 的选择顺序是「事务 > `WithDB` 指定的库 > 默认池」，所以 repo 不用关心
+自己是在事务、还是在多库里的哪个库。
+
+## 可选：ChainDao（需要 gorm/gen 的 DO）
+
+> 这一节只对还在用 `gorm.io/gen` 的项目有意义。`brick gen` 已移除，新项目请按上一节手写 repo。
+
+每张表的 DO 与查询接口由 `gorm.io/gen` 生成，生成引擎在 `pkg/xgen`。
+老项目里拿到的是 `dao.Session`，一次请求一个，绑定该请求的 ctx：
 
 ```go
 s := dao.From(ctx)                          // 事务里自动落事务，否则走 xdao 默认池

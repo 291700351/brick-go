@@ -38,7 +38,7 @@ const pkgVersion = "v0.3.7"
 
 // unifiedVersionMap 把统一版本铺到每个 pkg 模块上。
 func unifiedVersionMap(v string) map[string]string {
-	names := []string{"xctx", "xdao", "xerr", "xhttp", "xid", "xjwt", "xresp", "xrpc", "xvalidator", "xgen"}
+	names := []string{"xctx", "xdao", "xerr", "xhttp", "xid", "xjwt", "xresp", "xrpc", "xvalidator"}
 	m := make(map[string]string, len(names))
 	for _, n := range names {
 		m[n] = v
@@ -422,7 +422,7 @@ func getModules(dir string, names []string) error {
 }
 
 // discoverModules 找出 root 下所有 Go 模块（不要求 internal/model）：
-// deps 要能修"刚用 goctl 生成、还没建 model"的服务，不能只认 gen 的目标。
+// deps 要能修"刚用 goctl 生成、还没写 model"的服务。
 func discoverModules(root string) ([]string, error) {
 	if _, err := os.Stat(root); os.IsNotExist(err) {
 		return nil, nil

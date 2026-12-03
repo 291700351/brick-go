@@ -4,16 +4,16 @@
 
 ## 这个仓库里有什么
 
-只有业务侧的东西：构建脚本、goctl 模板。建服务、生成 pb 都由 goctl 完成，brick 只做骨架、
-`gen`（query/dao/repo）和依赖版本管理。
+只有业务侧的东西：构建脚本、goctl 模板、手写的 repo。建服务、生成 pb 都由 goctl 完成，
+brick 只做骨架和依赖版本管理，**不做代码生成**。
 
-**基础库不在这个仓库里。** `xdao` / `xhttp` / `xresp` / `xerr` / `xgen` 等是已发布的
+**基础库不在这个仓库里。** `xdao` / `xhttp` / `xresp` / `xerr` 等是已发布的
 Go module（`github.com/291700351/brick-go/pkg/...`），各服务在自己的 `go.mod` 里 require。
 升级基础库就是 `go get ...@latest`，不用同步源码、也不用跟着上游 rebase。
 
 ```
 {{NAME}}/
-├── Makefile             build / vet / test / tidy / gen
+├── Makefile             build / vet / test / tidy
 ├── go.work               工作区，新建服务后 go work use ./apps/user/api
 ├── apis/                 .api / .proto 放这里（位置自由，goctl 直接读）
 └── template/             goctl 模板（xresp / DB 懒连接 / 事务 / model 等）
@@ -30,7 +30,7 @@ cd ~/Projects/{{NAME}}
 go work use ./apps/user/api
 brick deps apps/user/api        # 钉住 pkg 版本 + tidy
 vi apps/user/api/internal/model/user.go
-brick gen ./apps/user/api       # 生成 query / dao / repo
+vi apps/user/api/internal/repo/user_repo.go    # 手写 repo（见下节）
 make all
 ```
 
@@ -63,21 +63,45 @@ requestId 进 ctx），`internal/svc` 只放配置——DB 用 `xdao.Init` 登�
 
 业务错误直接 `return nil, xerr.New(xerr.CodeNotFound, "xxx 不存在")`。
 
-## 生成物与 ServiceContext 无关
+## repo 手写，只吃 ctx
 
-`brick gen` 只写 `internal/query`、`internal/dao/session_gen.go`、`internal/repo/repo_gen.go`，
-不会往 `internal/svc` 塞任何东西。repo 由 ctx 直接构造：
+没有生成器，`internal/repo` 里就是普通 Go 代码：构造只吃 `ctx`，连接从 `xdao.DB(ctx)` 取。
 
 ```go
-r := repo.NewUserRepo(ctx)                 // 事务优先，否则 xdao 默认连接池
-_, err := r.FindById(id)
+type UserRepo struct{ ctx context.Context }
 
-q := query.Q.User
-_, err = r.Query().Where(q.Status.Eq(1)).Order(q.CreatedAt.Desc()).Page(&page, &size)
+func NewUserRepo(ctx context.Context) *UserRepo { return &UserRepo{ctx: ctx} }
+
+func (r *UserRepo) FindById(id int64) (*model.User, error) {
+    var u model.User
+    if err := xdao.DB(r.ctx).First(&u, id).Error; err != nil {
+        return nil, xdao.TranslateGormErr(err)   // ErrRecordNotFound / ErrConflict 自动归一
+    }
+    return &u, nil
+}
+
+func (r *UserRepo) List(status *int8, page, size int) ([]*model.User, int64, error) {
+    q := xdao.DB(r.ctx).Model(&model.User{})
+    if status != nil {
+        q = q.Where("status = ?", *status)
+    }
+    var total int64
+    if err := q.Count(&total).Error; err != nil {
+        return nil, 0, xdao.TranslateGormErr(err)
+    }
+    var list []*model.User
+    err := q.Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&list).Error
+    return list, total, xdao.TranslateGormErr(err)
+}
 ```
 
-事务：`xdao.RunTx(ctx, func(ctx context.Context) error { ... })`——回调里用
+事务：`xdao.RunTx(ctx, func(ctx context.Context) error { ... })`——回调里重新
 `repo.NewUserRepo(ctx)` 构造的 repo 自动落到这个事务；外层已有事务会直接复用，不嵌套。
+多库：`xdao.Register("order", db)` 登记，读请求用 `xdao.WithDB(ctx, "order")` 选库，
+repo 一行都不用改。
+
+几条约定：logic 里不出现 `*gorm.DB`；repo 不返回 gorm 原生错误（一律过
+`xdao.TranslateGormErr`）；查询条件写在 repo，不在 logic 里拼。
 
 ## 版本与补全
 

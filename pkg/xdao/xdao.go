@@ -19,33 +19,38 @@ import (
 // Driver 决定用哪种数据库：mysql（默认）/ postgres / sqlite / sqlserver，
 // 其它方言用 RegisterDriver 注册后在这里写驱动名。换库只改 Driver + Dsn，
 // 连接池、日志、事务、分页、错误翻译这些上层能力与数据库无关。
+// 字段都带 yaml / json 标签，两种加载方式都能直接认：
+//   - go-zero 的 conf（yaml → struct）：按字段名匹配，大小写不敏感（Dsn / dsn / DSN 都行）
+//   - 直接 yaml.Unmarshal：按 yaml 标签匹配，用小写下划线（dsn / max_open_conns）
+//
+// 这样既能塞进 go-zero 的 Config，也能被普通 yaml 配置（viper、自研 loader）解析。
 type Config struct {
 	// Driver 数据库类型，空值按 mysql 处理（兼容只有 Dsn 的老配置）。
-	Driver string
+	Driver string `yaml:"driver" json:",omitempty"`
 
 	// Dsn 连接串，格式随 Driver 变化：
 	//   mysql     root:pass@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=True&loc=Local
 	//   postgres  host=127.0.0.1 user=postgres password=pass dbname=app port=5432 sslmode=disable
 	//   sqlite    /var/data/app.db 或 :memory:（内存库，进程退出即丢）
 	//   sqlserver sqlserver://sa:pass@127.0.0.1:1433?database=app
-	Dsn string
+	Dsn string `yaml:"dsn" json:",omitempty"`
 
-	MaxOpenConns    int
-	MaxIdleConns    int
-	ConnMaxLifetime time.Duration
-	ConnMaxIdleTime time.Duration
+	MaxOpenConns    int           `yaml:"max_open_conns" json:",omitempty"`
+	MaxIdleConns    int           `yaml:"max_idle_conns" json:",omitempty"`
+	ConnMaxLifetime time.Duration `yaml:"conn_max_lifetime" json:",omitempty"`
+	ConnMaxIdleTime time.Duration `yaml:"conn_max_idle_time" json:",omitempty"`
 
 	// LogLevel silent / error / warn / info
-	LogLevel            string
-	SlowThreshold       time.Duration
-	IgnoreNotFoundError bool
+	LogLevel            string        `yaml:"log_level" json:",omitempty"`
+	SlowThreshold       time.Duration `yaml:"slow_threshold" json:",omitempty"`
+	IgnoreNotFoundError bool          `yaml:"ignore_not_found_error" json:",omitempty"`
 
-	TablePrefix        string
-	DisablePrepareStmt bool
+	TablePrefix        string `yaml:"table_prefix" json:",omitempty"`
+	DisablePrepareStmt bool   `yaml:"disable_prepare_stmt" json:",omitempty"`
 
 	// OpLog 逐条 SQL 打一行 op 日志（op/表/行数/耗时），默认关。
 	// 排查慢接口时打开，比 GORM 的完整 SQL 日志轻。
-	OpLog bool
+	OpLog bool `yaml:"op_log" json:",omitempty"`
 }
 
 // New 建立连接并配置连接池。只应该调用一次，由 ServiceContext 持有。

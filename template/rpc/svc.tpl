@@ -1,7 +1,7 @@
 // Code scaffolded by goctl. Safe to edit.
 //
 // 本模板已接入 brick：requestId 在 main 里；
-// DB 由 xdao.Init 登记成懒连接，DAO / repo 由 brick gen 生成在 internal/dao、internal/repo。
+// DB 由 xdao.Init 登记成懒连接，repo 手写在 internal/repo，只吃 ctx。
 // internal/query、internal/dao 属于生成物，需要时再在 logic 里 import，
 // goctl 的 rpc 模板拿不到模块路径，不能替你写这条 import。
 

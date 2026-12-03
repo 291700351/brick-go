@@ -1,7 +1,10 @@
 # xgen
 
+> 状态：**保留，但 CLI 不再调用**。`brick gen` 已移除，新项目请手写 repo（见根 README「不提供代码生成」）。
+> 这个模块继续编译、继续可 `go get`，给还在用 gorm/gen 老流程的项目留条退路。
+
 把"表结构 → `internal/query` / `internal/dao` / `internal/repo` / `svc` 访问器"的生成逻辑集中在这里。
-它是**已发布的 module**，任何 brick 项目 `go get` 之后由 `brick gen` 调用，不需要在每个仓库里放一份生成器。
+它是**已发布的 module**，老项目 `go get` 之后自己写个 `_gentmp/main.go` 调 `xgen.MustRun` 即可。
 
 ## 为什么不是一个普通库
 

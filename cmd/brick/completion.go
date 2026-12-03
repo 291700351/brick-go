@@ -16,7 +16,6 @@ type command struct {
 
 var commands = []command{
 	{name: "new", desc: "建新项目（骨架 + 模板）", flags: []string{"--git", "-g", "--force", "-f"}},
-	{name: "gen", desc: "生成 query/dao/repo", flags: []string{"-root", "-dir"}},
 	{name: "deps", desc: "钉住 pkg 版本并 tidy", flags: []string{"-root"}},
 	{name: "completion", desc: "输出 shell 补全脚本", flags: []string{}},
 	{name: "version", desc: "打印版本号", flags: []string{}},

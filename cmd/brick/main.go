@@ -1,10 +1,11 @@
-// brick 是 brick-go 的命令行工具：一条命令建项目、生成 dao/repo，不用 clone 仓库、
+// brick 是 brick-go 的命令行工具：建项目、钉依赖版本，不用 clone 仓库、
 // 也不用 GitHub 的模板功能。二进制里内嵌的是"项目骨架"（模板 + Makefile + 脚本），
 // 基础库 pkg/* 仍然通过 go.mod 依赖，不复制源码。
 //
+// brick 不做代码生成：api/rpc 走 goctl + 本项目模板，repo/dao 手写（xdao 提供 ctx 事务与多库路由）。
+//
 //	go install github.com/291700351/brick-go/cmd/brick@latest
 //	brick new ~/Projects/myapp github.com/you/myapp
-//	brick gen
 package main
 
 import (
@@ -22,8 +23,6 @@ func main() {
 	switch os.Args[1] {
 	case "new":
 		err = runNew(os.Args[2:])
-	case "gen":
-		err = runGen(os.Args[2:])
 	case "deps":
 		err = runDeps(os.Args[2:])
 	case "completion":
@@ -48,7 +47,6 @@ func usage() {
 
 用法:
   brick new <目标目录> <module 前缀> [选项]   建新项目（只带模板与脚本，基础库走 go.mod）
-  brick gen [选项] [模块目录...]              扫描各服务 internal/model，生成 query/dao/repo
   brick deps [-root apps]                     给已有项目钉住 pkg 版本并 tidy（修依赖解析失败）
   brick completion <shell>                    输出 bash/zsh/fish 补全脚本
 
@@ -59,9 +57,9 @@ new 选项:
 建 api / rpc 服务不归 brick 管，直接用 goctl 配本项目模板（--home <项目>/template）：
   brick new 之后，模板就在项目根的 template/ 下，goctl 用法见 README「建服务」一节。
 
-gen 选项:
-  -root <目录>         扫描服务的根目录（默认 apps）
-  -dir <模块目录>      只生成指定模块
+不做代码生成:
+  api / rpc 服务由 goctl + 本项目 template/ 生成；repo / dao 手写，
+  用 xdao.DB(ctx) 取连接、xdao.RunTx(ctx, fn) 走事务，不需要生成器。
 
 deps 选项:
   -root <目录>         扫描服务的根目录（默认 apps）
@@ -77,10 +75,9 @@ deps 选项:
   goctl api go --api apis/user/v1/user.api --dir apps/user/api --home template
   goctl rpc protoc user.proto --go_out=./pb --go-grpc_out=./pb --zrpc_out=. --home ../../../template
   brick deps apps/user/api               # 钉 pkg 版本 + tidy
-  brick gen                              # 生成 query/dao/repo
 
 新项目依赖已发布的 github.com/291700351/brick-go/pkg/*，不复制基础库源码，
-也不需要 tools/gen 或每个服务各自的 cmd/gen。
+也不带代码生成器：repo / dao 在服务里手写。
 `, versionString())
 	fmt.Fprint(os.Stderr, shellInitHint())
 }

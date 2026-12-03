@@ -19,9 +19,8 @@ func (*User) TableName() string {
 
 // User 用户表模型。
 //
-// 内嵌 xdao.BaseModel 后自动满足 xdao.Repo 的泛型约束，
-// 主键、时间戳、软删除都由基座提供。
-// 查询代码由 brick gen 生成到 internal/query，仓储见 internal/repo。
+// 内嵌 xdao.SnowflakeModel：主键（雪花）、创建/更新时间、软删除都由基座提供。
+// 查询写在 internal/repo，手写，不依赖代码生成。
 type User struct {
 	xdao.SnowflakeModel
 

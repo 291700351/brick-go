@@ -2,8 +2,8 @@
 // goctl {{.version}}
 //
 // 本模板已接入 brick：这里只登记 xdao 配置（懒连接，启动不建连接）；
-// DAO / repo 由 brick gen 生成在 internal/dao、internal/repo，跟 ServiceContext 无关，
-// 所以本文件不放任何 DB 字段或 DAO 方法。
+// repo 手写在 internal/repo、只吃 ctx（事务与多库路由都从 ctx 走），跟 ServiceContext 无关，
+// 所以本文件不放任何 DB 字段或仓储方法。
 // 依赖 goctl >= 1.8 提供的 projectPkg 模板变量；低版本渲染会报 "map has no entry for key"。
 
 package svc
@@ -34,8 +34,8 @@ type ServiceContext struct {
 
 func NewServiceContext(c {{.config}}) *ServiceContext {
 	// Init 只登记配置、不建立连接：纯转发 rpc 的服务不配 DB.Dsn 也能启动，
-	// 第一次真正用到 DAO / RunTx（brick gen 生成的那些）时才连库。
-	// 多库场景用 xdao.SetDefault(db) 显式指定当前要用的那个。
+	// 第一次真正用到 xdao.DB(ctx) / RunTx 时才连库。
+	// 多库场景用 xdao.Register(name, db) 登记命名池，再用 xdao.WithDB(ctx, name) 选库。
 	xdao.Init(xdao.Config{
 		Driver:          c.DB.Driver,
 		Dsn:             c.DB.Dsn,

@@ -1,9 +1,9 @@
 # brick-go
 
-go-zero + gorm/gen 的 API 服务基座。把"每次开新项目都要重写一遍"的东西固化下来：
+go-zero + gorm 的 API 服务基座。把"每次开新项目都要重写一遍"的东西固化下来：
 
 - **统一协议**：响应体固定 `{code,msg,data,requestId}`，错误码分区，框架内部错误也归一化
-- **自动生成**：`make gen` 扫描 model，生成 `query` / `dao.Session` / `repo`，一张表零手写
+- **手写 repo，不生成**：`xdao.DB(ctx)` 取连接、`xdao.RunTx` 走事务、`xdao.TranslateGormErr` 归一错误，repo 就是普通 Go 代码
 - **goctl 模板**：`template/api` 里的模板自带 DB 初始化、事务、统一响应，`goctl --home template` 直接产出可运行服务
 - **可独立依赖的基础库**：`pkg/*` 各自一个 module，独立打 tag，别的项目 `go get` 单个包就行
 
@@ -14,9 +14,9 @@ go-zero + gorm/gen 的 API 服务基座。把"每次开新项目都要重写一�
 | 目录 | 内容 |
 | --- | --- |
 | `apps/` | 业务服务。一个服务一个 module，示例是 `apps/user/api` |
-| `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` `xrpc` `xgen` |
+| `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` `xrpc`（`xgen` 已不再被 CLI 使用，仅保留历史生成能力） |
 | `template/` | goctl 模板。`template/api`、`template/rpc` 都已接 brick（错误归一化、DB、事务），另有 `model/mongo/gateway/kube` |
-| `cmd/brick/` | CLI：`brick new` 建项目、`brick gen` 生成 query/dao/repo、`brick deps` 钉依赖版本、`brick completion` 出补全；`cmd/brick/skeleton/` 是新项目骨架 |
+| `cmd/brick/` | CLI：`brick new` 建项目、`brick deps` 钉依赖版本、`brick completion` 出补全（**不做代码生成**）；`cmd/brick/skeleton/` 是新项目骨架 |
 | `apis/`（推荐，位置自由） | `.api` / `.proto` 定义，goctl 直接读你指定的文件 |
 | `script/` | `release.sh`（给子模块打 tag）；建服务统一走 CLI，不再有 `new-api.sh` |
 | `go.work` | 工作区：把 apps 与 pkg 串起来，本地改动互相可见，**必须提交** |
@@ -28,7 +28,6 @@ git clone https://github.com/291700351/brick-go.git && cd brick-go
 
 make all       # 逐个模块 build + vet
 make test      # 逐个模块 go test
-make gen       # 扫 apps/*/*/internal/model，生成 query / dao / repo
 make example   # 起示例服务（先改 apps/user/api/etc/user-api.yaml 的 DB.Dsn）
 ```
 
@@ -143,20 +142,45 @@ pb 与 client 都留在 rpc 模块里：调用方 import `userrpc/pb` 即可，�
 注意：`goctl` 对**已存在文件**是 `exists, ignored generation`，改了 `.api` / `.proto` 想重生成骨架时，
 先删目标文件或换成临时目录，别指望它覆盖。
 
-### brick gen
+### 不提供代码生成
 
-```bash
-brick gen                        # 扫描 ./apps 下带 internal/model 的服务
-brick gen ./apps/order/api       # 只生成一个
-brick gen -root .                # 服务不在 apps/ 下
+`brick` 只做骨架和依赖版本管理，`gen` 命令已经移除：repo / dao 手写，api / rpc 交给 goctl。
+理由很实际——生成物一旦被业务改过就再也合不回去，而 gorm 的链式 API 已经够短：
+
+```go
+// internal/repo/user_repo.go
+type UserRepo struct{ ctx context.Context }
+
+func NewUserRepo(ctx context.Context) *UserRepo { return &UserRepo{ctx: ctx} }
+
+func (r *UserRepo) FindById(id int64) (*model.User, error) {
+    var u model.User
+    if err := xdao.DB(r.ctx).First(&u, id).Error; err != nil {
+        return nil, xdao.TranslateGormErr(err)   // ErrRecordNotFound → xerr.ErrRecordNotFound
+    }
+    return &u, nil
+}
+
+func (r *UserRepo) List(status *int8, page, size int) ([]*model.User, int64, error) {
+    q := xdao.DB(r.ctx).Model(&model.User{})
+    if status != nil {
+        q = q.Where("status = ?", *status)
+    }
+    var total int64
+    if err := q.Count(&total).Error; err != nil {
+        return nil, 0, xdao.TranslateGormErr(err)
+    }
+    var list []*model.User
+    err := q.Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&list).Error
+    return list, total, xdao.TranslateGormErr(err)
+}
 ```
 
-生成 `internal/query`、`internal/dao/session_gen.go`、`internal/repo/repo_gen.go` 三份，
-**不碰 `internal/svc`**：repo 由 ctx 直接构造，跟 ServiceContext 没有关系。
-生成器在 `pkg/xgen`（已发布），CLI 只负责找服务、写临时 main、`go run` 它；
-服务 `go.mod` 里没 require xgen 时，`brick gen` 会按代理可用版本自动 `go get`（低于最新会自动升级）。
+事务不用改 repo：`xdao.RunTx(ctx, func(ctx context.Context) error { ... })` 会把 tx 绑进 ctx，
+回调里重新 `repo.NewUserRepo(ctx)` 拿到的就是同一个事务（外层已有事务时直接复用，不嵌套）。
+多库同理：`xdao.Register("order", db)` + `xdao.WithDB(ctx, "order")`，repo 一行不动。
 
-改动模型名 / `TableName` 后重跑不用先删 `internal/query`：gen 会清掉带 gorm gen 头注释的旧文件。
+`pkg/xgen` 与 `xdao.ChainDao` 仍然保留、照常编译（老项目还在用），只是 CLI 不再调用它们。
 
 ### pkg 版本是怎么定的（不用 @latest）
 
@@ -384,20 +408,38 @@ type Order struct {
 func (*Order) TableName() string { return "orders" }
 ```
 
-```bash
-make gen
+不需要跑任何生成器，写两个文件就够：
+
+```go
+// apps/order/api/internal/repo/order_repo.go
+type OrderRepo struct{ ctx context.Context }
+
+func NewOrderRepo(ctx context.Context) *OrderRepo { return &OrderRepo{ctx: ctx} }
+
+func (r *OrderRepo) FindByNo(no string) (*model.Order, error) {
+    var o model.Order
+    if err := xdao.DB(r.ctx).Where("no = ?", no).First(&o).Error; err != nil {
+        return nil, xdao.TranslateGormErr(err)
+    }
+    return &o, nil
+}
+
+func (r *OrderRepo) Page(status int8, page, size int) ([]*model.Order, int64, error) {
+    q := xdao.DB(r.ctx).Model(&model.Order{}).Where("status = ?", status)
+    var total int64
+    if err := q.Count(&total).Error; err != nil {
+        return nil, 0, xdao.TranslateGormErr(err)
+    }
+    var list []*model.Order
+    err := q.Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&list).Error
+    return list, total, xdao.TranslateGormErr(err)
+}
 ```
 
-生成三处，都不用手写，也不经过 ServiceContext：
+参考实现见 `apps/user/api/internal/repo/user_repo.go`（读、分页、批量、写、软删、事务用法都在里面）。
 
-| 产物 | 用法 |
-| --- | --- |
-| `internal/query/orders.gen.go` | gorm/gen 的 DO 与类型安全字段（条件从 `query.Q.Order` 取） |
-| `internal/dao/session_gen.go` | `dao.From(ctx)`（事务优先，否则默认池）；`s.Orders()`、`s.OrdersFindById(id)` 等按表透传 |
-| `internal/repo/repo_gen.go` | `repo.NewOrderRepo(ctx).FindById(id)`（缓存→DB→远程）；`Query()` 直出链式 `Where/Order/Page` |
-
-生成物文件名都带 `_gen`（下次生成会覆盖）。**不要往 repo 里加查询方法**：业务条件用
-`repo.NewOrderRepo(ctx).Query()` 现场拼；缓存实现这类真扩展才写 `internal/repo/*_repo_ext.go`。
+分层约定：logic 里不出现 `*gorm.DB`；repo 只返回 `xerr` 错误；条件拼在 repo 里，
+不要为了"复用"把 `Where` 参数从 logic 透传下来。
 
 ## 模板清单（`template/api`）
 
@@ -454,7 +496,7 @@ go get github.com/291700351/brick-go/pkg/xdao@v0.3.7
 ```
 
 发布顺序：**先 `script/release.sh vX.Y.Z --push` 把 tag 推上去，再建服务/升级依赖**。
-`brick gen` 用到 `pkg/xgen`、`brick deps` 写进服务 `go.mod` 的版本来自 `pkgVersion`（`cmd/brick/deps.go`），
+`brick deps` 写进服务 `go.mod` 的版本来自 `pkgVersion`（`cmd/brick/deps.go`），
 tag 还没上线就会拉不到。
 
 两个约束：
@@ -465,10 +507,10 @@ tag 还没上线就会拉不到。
 
 ## 约定
 
-- **主键统一 `Id`**：模型字段、生成物方法（`FindById` / `UpdatesById` / `DeleteById` / `ExistsById`）全部 `Id`，不出现 `ID` 混写。
+- **主键统一 `Id`**：模型字段与 repo 方法（`FindById` / `UpdatesById` / `DeleteById` / `ExistsById`）全部 `Id`，不出现 `ID` 混写。
 - **错误只走 `xerr`**：`return xerr.ErrRecordNotFound` 或 `xerr.Newf(code, ...)`；`fmt.Errorf` 直出会落到 500。
 - **repo 不给 logic 之外的人用**：logic 里不要出现 `dao.Session`。
-- **生成物不手改**：`*_gen.go`、`internal/query`、`handler/routes.go` 由生成器维护；要改行为改模板或写扩展文件。
+- **生成物只来自 goctl**：`handler/routes.go`、`types.go`、`pb/` 由 goctl 生成，改 `.api`/`.proto` 后重新生成；repo 是手写代码，随便改。
 - **`go.work` 与 `go.work.sum` 必须提交**：本仓库靠它们串多模块与 `replace`，被忽略后 clone 直接构建不了。
 
 ## 常见坑
@@ -480,8 +522,7 @@ tag 还没上线就会拉不到。
 | 工作区构建报 `-mod=mod` 冲突 | workspace 模式不能带 `-mod=mod`，用 `GOFLAGS= make build` |
 | 重新生成后 handler 没变 | goctl 对已存在文件是 `exists, ignored generation`，删掉目标文件再生成，或先 scaffold 到临时目录再拷 |
 | 示例服务起不来 | `etc/user-api.yaml` 的 `DB.Dsn` 还是 `CHANGE_ME`，改成真实 MySQL |
-| 改了 model 但 dao 没更新 | 忘了 `make gen`；生成器只认 `apps/*/*/internal/model` 下的导出 struct |
-| `make gen` 说「没有找到带 internal/model 的服务」 | 服务刚 scaffold、还没写 model；`internal/dao` 与 `internal/query` 是生成的，没有模型就不会生成，引用它们的代码编译不过 |
+| 改了 model 但查询报列不存在 | 手写 repo 的字段名/表名没跟着改；`TableName()` 一改，SQL 里的表名也要同步 |
 | `no matching versions for query "latest"` / sumdb 404 | 代理没索引新 tag，或 `sum.golang.org` 还没收录。跑 `brick deps`（会补阿里云镜像 + 只跳过自家模块的 sumdb），或手动 `GOPROXY=https://mirrors.aliyun.com/goproxy,direct GONOSUMDB='github.com/291700351/*' go mod tidy` |
 | `pkg/xctx@v0.1.1 ... declares its path as github.com/icelee/...` | 用了改名前的旧 tag：`brick deps` 会先摘掉旧 require 再按新版本装；手工修就是 `go mod edit -droprequire` 后重新 `go get` |
 
@@ -492,4 +533,6 @@ make test                 # 全仓
 cd pkg/xresp && go test -cover ./...   # 单包 + 覆盖率
 ```
 
-`pkg` 的测试都在包内（`*_test.go`），不依赖 MySQL；`xdao.ChainDao` 需要 `gorm/gen` 生成的 DO 与真实库，行为验证放在服务的集成测试里（`apps/user/api/user-api_test.go`，DSN 不可用时自动跳过）。
+`pkg` 的测试都在包内（`*_test.go`），不依赖 MySQL：`xdao` 用纯 Go 的 sqlite 内存库验证连接、事务、多库路由与配置解析。
+`xdao.ChainDao` 需要 `gorm/gen` 生成的 DO 类型，pkg 内造不出来，行为验证放在服务的集成测试里
+（`apps/user/api/user-api_test.go`，DSN 不可用时自动跳过）。

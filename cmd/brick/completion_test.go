@@ -7,7 +7,7 @@ import (
 
 func TestAllWords_HasSubcommands(t *testing.T) {
 	words := strings.Join(allWords(), " ")
-	for _, want := range []string{"new", "gen", "deps", "completion", "-root", "-dir", "--git"} {
+	for _, want := range []string{"new", "deps", "completion", "-root", "--git"} {
 		if !strings.Contains(words, want) {
 			t.Errorf("补全候选缺 %q: %s", want, words)
 		}
@@ -23,7 +23,7 @@ func TestCompletionScripts(t *testing.T) {
 		if !strings.Contains(script, "brick") {
 			t.Errorf("%s 脚本没提到 brick", name)
 		}
-		if !strings.Contains(script, "gen") || !strings.Contains(script, "deps") {
+		if !strings.Contains(script, "deps") || !strings.Contains(script, "new") {
 			t.Errorf("%s 脚本漏了子命令", name)
 		}
 	}

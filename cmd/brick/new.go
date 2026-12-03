@@ -114,10 +114,11 @@ func printNextSteps(dir string, opts newOptions) {
 	fmt.Println("  goctl api go --api ../../../apis/user/v1/user.api --dir . --home ../../../template")
 	fmt.Println("  cd - && go work use ./apps/user/api && brick deps apps/user/api")
 	fmt.Println("  vi apps/user/api/internal/model/user.go               # 定义表")
-	fmt.Println("  make gen                                              # 生成 query/dao/repo")
+	fmt.Println("  vi apps/user/api/internal/repo/user.go                # 手写 repo（xdao.DB(ctx)）")
 	fmt.Println("  make all                                              # 编译")
 	fmt.Println()
-	fmt.Println("提示: 基础库不在本项目里，依赖走 go.mod（brick gen 会自动拉 pkg/xgen）。")
+	fmt.Println("提示: 基础库不在本项目里，依赖走 go.mod（brick deps 负责钉版本）。")
+	fmt.Println("      brick 不做代码生成：api/rpc 用 goctl，repo 手写。")
 }
 
 // initGit 建一个新仓库并提交首版；本机没配身份时用占位身份兜底。
