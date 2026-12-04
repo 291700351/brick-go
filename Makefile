@@ -82,7 +82,6 @@ fmt:
 tidy:
 	@set -e; for d in $(MODULES); do case "$$d" in apps/*) continue;; esac; \
 		printf "tidy  %-18s" $$d; ( cd $$d && go mod tidy ) && echo " ok"; done
-	@echo "（apps/* 已跳过：go mod tidy 不认 workspace）"
 
 test:
 	@set -e; for d in $(MODULES); do ( cd $$d && go test ./... ); done
