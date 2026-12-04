@@ -562,6 +562,20 @@ tag 还没上线就会拉不到。
 | `no matching versions for query "latest"` / sumdb 404 | 代理没索引新 tag，或 `sum.golang.org` 还没收录。跑 `brick deps`（会补阿里云镜像 + 只跳过自家模块的 sumdb），或手动 `GOPROXY=https://mirrors.aliyun.com/goproxy,direct GONOSUMDB='github.com/291700351/*' go mod tidy` |
 | `pkg/xctx@v0.1.1 ... declares its path as github.com/icelee/...` | 用了改名前的旧 tag：`brick deps` 会先摘掉旧 require 再按新版本装；手工修就是 `go mod edit -droprequire` 后重新 `go get` |
 
+## 依赖安全
+
+`make vuln` 用 Go 官方漏洞库逐模块扫（`-scan=module`，含没被调用的依赖），有洞直接 exit 1。
+它和 IDE 里 Mend / Qodana 的名单不完全一致：后者按"依赖存在即报"，前者看可达性，
+所以两边对不上时按下面三条判：
+
+- `govulncheck` 报的 → 必须修（升级或改代码）。
+- Mend 报、`govulncheck` 不报 → 先看漏洞在哪个函数、我们有没有调用；确认不可达就在
+  扫描平台标 `Not exploitable` 并写明理由，别直接 ignore。
+- 两边都没有、但 `go list -m -u` 显示落后 → 按需升，不算安全问题。
+
+当前一处已知项：`CVE-2026-142187`（gorm ≤ 1.31.2 的 `Migrator.CreateView` SQL 注入，
+无修复版本），本仓库不调用该 API，详见 `pkg/xdao/README.md` 的说明。
+
 ## 测试
 
 ```bash

@@ -57,8 +57,10 @@ help:
 
 all: work-check build vet
 
+# 逐模块独立构建（GOWORK=off）：pkg/* 之间用 go.mod 的 replace 指向本地，
+# 效果和 workspace 一样，但能顺带查出"go.sum 缺条目""模块不自洽"这类只有发布后才会暴露的问题。
 build:
-	@set -e; for d in $(MODULES); do printf "build %-18s" $$d; ( cd $$d && go build ./... ) && echo " ok"; done
+	@set -e; for d in $(MODULES); do printf "build %-18s" $$d; ( cd $$d && GOWORK=off go build ./... ) && echo " ok"; done
 
 vuln: work-check $(GOVULNCHECK)
 	@set -e; for d in $(MODULES); do printf "vuln  %-18s" $$d; \
@@ -77,12 +79,12 @@ fmt:
 	@gofmt -w $$(find . -name '*.go' -not -path './.git/*')
 	@echo "gofmt done"
 
-# go mod tidy 只认当前模块，不看 go.work：对 apps 跑会把它 import 的 pkg/* 当成公网模块去解析
-# （报 "could not read Username for github.com"）。apps 的依赖由 workspace 提供，跳过即可。
+# 必须在 GOWORK=off 下 tidy：开着 workspace 时 go 会把 pkg/* 当成"本地已满足"，
+# 连带把各模块 go.sum 里这些依赖的校验和删掉——之后单独构建某个模块（GOWORK=off）、
+# govulncheck、release 校验全都会报 "missing go.sum entry"。这是真踩过的坑。
 tidy:
 	@set -e; for d in $(MODULES); do case "$$d" in apps/*) continue;; esac; \
-		printf "tidy  %-18s" $$d; ( cd $$d && go mod tidy ) && echo " ok"; done
-	@echo "（apps/* 已跳过：go mod tidy 不认 workspace）"
+		printf "tidy  %-18s" $$d; ( cd $$d && GOWORK=off go mod tidy ) && echo " ok"; done
 
 test:
 	@set -e; for d in $(MODULES); do ( cd $$d && go test ./... ); done
