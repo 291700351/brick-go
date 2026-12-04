@@ -3,7 +3,7 @@
 HTTP 层：中间件 + handler 胶水。go-zero rest 专用。
 
 ```bash
-go get github.com/291700351/brick-go/pkg/xhttp@v0.3.8
+go get github.com/291700351/brick-go/pkg/xhttp@v0.3.9
 ```
 
 依赖 `go-zero/rest` 与同仓库的 `xctx/xresp/xjwt/xerr`；只想要错误码和响应体的话别引这个包，引 `xerr` + `xresp` 就够。
