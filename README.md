@@ -27,7 +27,7 @@ go-zero + gorm 的 API 服务基座。把"每次开新项目都要重写一遍"�
 git clone https://github.com/291700351/brick-go.git && cd brick-go
 
 make all       # 逐个模块 build + vet
-make lint      # 逐个模块 staticcheck（需先 go install honnef.co/go/tools/cmd/staticcheck@latest）
+make lint      # 逐个模块 staticcheck（首次自动装到 bin/staticcheck，不依赖 PATH）
 make test      # 逐个模块 go test
 make example   # 起示例服务（先改 apps/user/api/etc/user-api.yaml 的 DB.Dsn）
 ```
@@ -557,6 +557,7 @@ tag 还没上线就会拉不到。
 | 重新生成后 handler 没变 | goctl 对已存在文件是 `exists, ignored generation`，删掉目标文件再生成，或先 scaffold 到临时目录再拷 |
 | 示例服务起不来 | `etc/user-api.yaml` 的 `DB.Dsn` 还是 `CHANGE_ME`，改成真实 MySQL |
 | 改了 model 但查询报列不存在 | 手写 repo 的字段名/表名没跟着改；`TableName()` 一改，SQL 里的表名也要同步 |
+| `make lint` 刷一屏 `unsupported version: 5` / `Staticcheck was built with go1.22.6` | PATH 里的 staticcheck 是老 Go 编的，读不了新工具链的导出数据。`make lint` 已经固定版本装到 `bin/staticcheck`，别手动把老二进制放进 PATH |
 | `no matching versions for query "latest"` / sumdb 404 | 代理没索引新 tag，或 `sum.golang.org` 还没收录。跑 `brick deps`（会补阿里云镜像 + 只跳过自家模块的 sumdb），或手动 `GOPROXY=https://mirrors.aliyun.com/goproxy,direct GONOSUMDB='github.com/291700351/*' go mod tidy` |
 | `pkg/xctx@v0.1.1 ... declares its path as github.com/icelee/...` | 用了改名前的旧 tag：`brick deps` 会先摘掉旧 require 再按新版本装；手工修就是 `go mod edit -droprequire` 后重新 `go get` |
 
@@ -564,7 +565,7 @@ tag 还没上线就会拉不到。
 
 ```bash
 make test                 # 全仓
-make lint                 # staticcheck；需要 staticcheck 在 PATH 里
+make lint                 # staticcheck；首次自动装 bin/staticcheck（固定 v0.8.2）
 cd pkg/xresp && go test -cover ./...   # 单包 + 覆盖率
 cd pkg/xdao && go test -race ./...     # 并发相关改动（连接池、路由、回调）
 ```
