@@ -8,18 +8,46 @@
 MODULES := $(shell find . -name go.mod -not -path './.git/*' \
 	| sed -e 's|/go.mod$$||' -e 's|^\./||' | sort)
 
-.PHONY: help all build vet lint fmt tidy test clean
+# ---- lint ---------------------------------------------------------------------
+# 不要直接信任 PATH 里的 staticcheck：老版本（用 go1.22 编的）读不了新工具链的导出数据，
+# 会刷一屏 "unsupported version: 5" / "Staticcheck was built with go1.22.6"。
+# 这里固定版本、装到项目 bin/ 下，并用 go.work 声明的 toolchain 编译，第一次 make lint 自动装。
+# 想换版本：改 STATICCHECK_VERSION 后先 rm bin/staticcheck（文件存在就不会重装）。
+STATICCHECK_VERSION ?= v0.8.2
+LOCALBIN            ?= $(CURDIR)/bin
+STATICCHECK         ?= $(LOCALBIN)/staticcheck
+GO_TOOLCHAIN        ?= go$(shell awk '/^go /{print $$2; exit}' go.work 2>/dev/null)
+LINT_GOTOOLCHAIN    ?= $(if $(GO_TOOLCHAIN),GOTOOLCHAIN=$(GO_TOOLCHAIN),)
+
+$(STATICCHECK):
+	@mkdir -p $(LOCALBIN)
+	@printf "install staticcheck %s (%s)\n" "$(STATICCHECK_VERSION)" "$(if $(GO_TOOLCHAIN),$(GO_TOOLCHAIN),local toolchain)"
+	@$(LINT_GOTOOLCHAIN) GOBIN=$(LOCALBIN) go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
+
+# ---- go.work 自检 -------------------------------------------------------------
+# go.work 里列了不存在的模块（删了服务目录却没 dropuse 就会这样）时，所有 go 命令都会失败，
+# 而且每个模块报的错还不一样。这里先统一查一遍，给出能直接抄的修复命令。
+work-check:
+	@missing=$$(go work edit -json 2>/dev/null | sed -n 's/.*"DiskPath": *"\([^"]*\)".*/\1/p' \
+		| while read -r p; do [ -f "$$p/go.mod" ] || printf '%s\n' "$$p"; done); \
+	if [ -n "$$missing" ]; then \
+		echo "go.work 引用了不存在的模块："; echo "$$missing" | sed 's/^/  /'; \
+		echo "修复：恢复目录，或 go work edit -dropuse <上面的路径>（可写多个）"; \
+		exit 1; \
+	fi
+
+.PHONY: help all build vet lint work-check fmt tidy test clean
 
 help:
 	@echo "make all      # 所有模块 build + vet"
 	@echo "make build    # 逐个模块 go build ./..."
 	@echo "make vet      # 逐个模块 go vet ./..."
-	@echo "make lint     # 逐个模块 staticcheck（没装会提示安装命令）"
+	@echo "make lint     # 逐个模块 staticcheck（首次自动装到 bin/）"
 	@echo "make fmt      # gofmt -w 全仓 .go"
 	@echo "make tidy     # 逐个模块 go mod tidy（拉 brick pkg 依赖）"
 	@echo "make test     # 逐个模块 go test"
 
-all: build vet
+all: work-check build vet
 
 build:
 	@set -e; for d in $(MODULES); do printf "build %-24s" $$d; ( cd $$d && go build ./... ) && echo " ok"; done
@@ -27,10 +55,8 @@ build:
 vet:
 	@set -e; for d in $(MODULES); do printf "vet   %-24s" $$d; ( cd $$d && go vet ./... ) && echo " ok"; done
 
-lint:
-	@command -v staticcheck >/dev/null 2>&1 || { \
-		echo "缺少 staticcheck，先装：go install honnef.co/go/tools/cmd/staticcheck@latest"; exit 1; }
-	@set -e; for d in $(MODULES); do printf "lint  %-18s" $$d; ( cd $$d && staticcheck ./... ) && echo " ok"; done
+lint: work-check $(STATICCHECK)
+	@set -e; for d in $(MODULES); do printf "lint  %-18s" $$d; ( cd $$d && $(STATICCHECK) ./... ) && echo " ok"; done
 
 fmt:
 	@gofmt -w $$(find . -name '*.go' -not -path './.git/*')

@@ -28,9 +28,7 @@ type Manager struct {
 	prefix string
 }
 
-func NewManager(
-	cfg Config,
-) *Manager {
+func NewManager(cfg Config) *Manager {
 	if cfg.Prefix == "" {
 		cfg.Prefix = "Bearer"
 	}
@@ -46,8 +44,14 @@ func NewManager(
 func (m *Manager) Expire() time.Duration { return m.expire }
 
 // Generate 签发 access token。
-func (m *Manager) Generate(userId int64,
-	role string) (string, error) {
+//
+// 没配 secret 时直接报错：用空密钥签出来的 token 任何人都能伪造，
+// 不能让它静默地"看起来正常"。
+func (m *Manager) Generate(userId int64, role string) (string, error) {
+	if len(m.secret) == 0 {
+		return "", xerr.WithCause(xerr.ErrInternal, errors.New("jwt secret is empty"))
+	}
+
 	now := time.Now()
 	claims := Claims{
 		UserID: userId,
@@ -73,13 +77,27 @@ func (m *Manager) Parse(raw string) (*Claims, error) {
 		return nil, xerr.WithCause(xerr.ErrUnauthorized, errors.New("missing token"))
 	}
 
+	// 没配 secret 时一律 401：否则空密钥签的 token 也能通过校验（等于没有鉴权）。
+	// 模板里 AccessSecret 是 optional，这条判断就是"没配密钥不裸奔"的兜底。
+	if len(m.secret) == 0 {
+		return nil, xerr.WithCause(xerr.ErrUnauthorized, errors.New("jwt secret is empty"))
+	}
+
+	opts := []gojwt.ParserOption{
+		// 防算法混淆：只接受签发时用的 HS256（防 alg=none / RS256 混淆攻击）
+		gojwt.WithValidMethods([]string{gojwt.SigningMethodHS256.Alg()}),
+	}
+	// 配了 issuer 就顺带校验 iss；没配时不校验，兼容老 token。
+	if m.issuer != "" {
+		opts = append(opts, gojwt.WithIssuer(m.issuer))
+	}
+
 	token, err := gojwt.ParseWithClaims(raw, &Claims{}, func(t *gojwt.Token) (any, error) {
-		// 防算法混淆：只接受签发时用的 HS256
 		if t.Method.Alg() != gojwt.SigningMethodHS256.Alg() {
 			return nil, fmt.Errorf("unexpected signing method: %s", t.Method.Alg())
 		}
 		return m.secret, nil
-	})
+	}, opts...)
 	if err != nil {
 		return nil, xerr.WithCause(xerr.ErrUnauthorized, err)
 	}

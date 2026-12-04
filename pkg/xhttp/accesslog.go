@@ -1,6 +1,7 @@
 package xhttp
 
 import (
+	"bufio"
 	"fmt"
 	"net"
 	"net/http"
@@ -102,6 +103,19 @@ func (w *statusWriter) Flush() {
 	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+// Unwrap 让 http.ResponseController 能顺着包装层找到底层的 Flusher / Hijacker / SetDeadline。
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// Hijack 把底层连接交出去：WebSocket、HTTP/2 升级、长连接都会断言 http.Hijacker，
+// 包一层之后断言就失效了（表现为 503 / "response writer does not implement http.Hijacker"）。
+func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hijacker, ok := w.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, fmt.Errorf("xhttp: %T 不支持 Hijack", w.ResponseWriter)
+	}
+	return hijacker.Hijack()
 }
 
 func clientIP(r *http.Request) string {

@@ -7,19 +7,19 @@ go-zero + gorm 的 API 服务基座。把"每次开新项目都要重写一遍"�
 - **goctl 模板**：`template/api` 里的模板自带 DB 初始化、事务、统一响应，`goctl --home template` 直接产出可运行服务
 - **可独立依赖的基础库**：`pkg/*` 各自一个 module，独立打 tag，别的项目 `go get` 单个包就行
 
-`apps/user/api` 只是**示例**，删掉不影响任何 `pkg`。
+仓库里**不带业务服务**：`pkg/*` 是基座、`template/` 是 goctl 模板、`cmd/brick` 是脚手架 CLI，
+新建服务按下面的步骤在自己的项目里生成。
 
 ## 目录
 
 | 目录 | 内容 |
 | --- | --- |
-| `apps/` | 业务服务。一个服务一个 module，示例是 `apps/user/api` |
 | `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` `xrpc`（`xgen` 已不再被 CLI 使用，仅保留历史生成能力） |
 | `template/` | goctl 模板。`template/api`、`template/rpc` 都已接 brick（错误归一化、DB、事务），另有 `model/mongo/gateway/kube` |
 | `cmd/brick/` | CLI：`brick new` 建项目、`brick deps` 钉依赖版本、`brick completion` 出补全（**不做代码生成**）；`cmd/brick/skeleton/` 是新项目骨架 |
 | `apis/`（推荐，位置自由） | `.api` / `.proto` 定义，goctl 直接读你指定的文件 |
 | `script/` | `release.sh`（给子模块打 tag）；建服务统一走 CLI，不再有 `new-api.sh` |
-| `go.work` | 工作区：把 apps 与 pkg 串起来，本地改动互相可见，**必须提交** |
+| `go.work` | 工作区：把 `cmd/` 与 `pkg/*` 串起来，本地改动互相可见，**必须提交** |
 
 ## 快速开始
 
@@ -27,9 +27,8 @@ go-zero + gorm 的 API 服务基座。把"每次开新项目都要重写一遍"�
 git clone https://github.com/291700351/brick-go.git && cd brick-go
 
 make all       # 逐个模块 build + vet
-make lint      # 逐个模块 staticcheck（需先 go install honnef.co/go/tools/cmd/staticcheck@latest）
+make lint      # 逐个模块 staticcheck（首次自动装到 bin/staticcheck，不依赖 PATH）
 make test      # 逐个模块 go test
-make example   # 起示例服务（先改 apps/user/api/etc/user-api.yaml 的 DB.Dsn）
 ```
 
 Go 版本以 `go.work` 为准（当前 `1.27.3`），首次构建会自动拉 toolchain；`GOPROXY=https://goproxy.cn,direct` 可加速。
@@ -85,8 +84,9 @@ GOPROXY=https://goproxy.cn GOSUMDB=off go install github.com/291700351/brick-go/
 
 ### 建服务：goctl + 本项目模板
 
-brick **不再提供 api / rpc 生成子命令**：建服务、生成 pb 都交给 goctl，brick 只负责项目骨架、
-模板和 `gen`（query/dao/repo）。模板在项目根的 `template/`，goctl 用 `--home` 指过去。
+brick **不提供任何代码生成子命令**：建服务、生成 pb 都交给 goctl，brick 只负责项目骨架与模板
+（`brick new` / `brick deps` / `brick completion`）。模板在项目根的 `template/`，goctl 用 `--home` 指过去，
+query/dao/repo 也一并由 goctl 的 `model` 模板产出，repo 再按需手写。
 
 **api 服务**
 
@@ -470,7 +470,7 @@ func (r *OrderRepo) Page(status int8, page, size int) ([]*model.Order, int64, er
 }
 ```
 
-参考实现见 `apps/user/api/internal/repo/user_repo.go`（读、分页、批量、写、软删、事务用法都在里面）。
+参考实现就是模板产出的 `internal/repo/*.go`：读、分页、批量、写、软删、事务的写法都在 `template/api` 里。
 
 分层约定：logic 里不出现 `*gorm.DB`；repo 只返回 `xerr` 错误；条件拼在 repo 里，
 不要为了"复用"把 `Where` 参数从 logic 透传下来。
@@ -557,6 +557,7 @@ tag 还没上线就会拉不到。
 | 重新生成后 handler 没变 | goctl 对已存在文件是 `exists, ignored generation`，删掉目标文件再生成，或先 scaffold 到临时目录再拷 |
 | 示例服务起不来 | `etc/user-api.yaml` 的 `DB.Dsn` 还是 `CHANGE_ME`，改成真实 MySQL |
 | 改了 model 但查询报列不存在 | 手写 repo 的字段名/表名没跟着改；`TableName()` 一改，SQL 里的表名也要同步 |
+| `make lint` 刷一屏 `unsupported version: 5` / `Staticcheck was built with go1.22.6` | PATH 里的 staticcheck 是老 Go 编的，读不了新工具链的导出数据。`make lint` 已经固定版本装到 `bin/staticcheck`，别手动把老二进制放进 PATH |
 | `no matching versions for query "latest"` / sumdb 404 | 代理没索引新 tag，或 `sum.golang.org` 还没收录。跑 `brick deps`（会补阿里云镜像 + 只跳过自家模块的 sumdb），或手动 `GOPROXY=https://mirrors.aliyun.com/goproxy,direct GONOSUMDB='github.com/291700351/*' go mod tidy` |
 | `pkg/xctx@v0.1.1 ... declares its path as github.com/icelee/...` | 用了改名前的旧 tag：`brick deps` 会先摘掉旧 require 再按新版本装；手工修就是 `go mod edit -droprequire` 后重新 `go get` |
 
@@ -564,7 +565,7 @@ tag 还没上线就会拉不到。
 
 ```bash
 make test                 # 全仓
-make lint                 # staticcheck；需要 staticcheck 在 PATH 里
+make lint                 # staticcheck；首次自动装 bin/staticcheck（固定 v0.8.2）
 cd pkg/xresp && go test -cover ./...   # 单包 + 覆盖率
 cd pkg/xdao && go test -race ./...     # 并发相关改动（连接池、路由、回调）
 ```
@@ -574,5 +575,5 @@ cd pkg/xdao && go test -race ./...     # 并发相关改动（连接池、路由
 业务项目（`brick new` 生成的骨架）还会关掉 `ST1000`：`internal/*` 是包内实现，不需要包注释。
 
 `pkg` 的测试都在包内（`*_test.go`），不依赖 MySQL：`xdao` 用纯 Go 的 sqlite 内存库验证连接、事务、多库路由与配置解析。
-`xdao.ChainDao` 需要 `gorm/gen` 生成的 DO 类型，pkg 内造不出来，行为验证放在服务的集成测试里
-（`apps/user/api/user-api_test.go`，DSN 不可用时自动跳过）。
+`xdao.ChainDao` 需要 `gorm/gen` 生成的 DO 类型，pkg 内造不出来，行为验证放在业务服务自己的集成测试里
+（模板生成的 `*_test.go` 已带 DSN 占位时自动跳过的骨架）。

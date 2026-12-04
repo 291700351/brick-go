@@ -48,12 +48,6 @@ func (e *Error) Is(target error) bool {
 		return false
 	}
 	return e.Code == t.Code
-	//
-	//var t *Error
-	//if !errors.As(target, &t) || t == nil || e == nil {
-	//	return false
-	//}
-	//return e.Code == t.Code
 }
 
 // HTTPStatus 返回该错误对应的 HTTP 状态码。

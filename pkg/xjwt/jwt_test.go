@@ -152,3 +152,45 @@ func TestNewManager_DefaultPrefix(t *testing.T) {
 		t.Fatalf("默认前缀 Bearer，Basic 不该被识别，实际 %q", got)
 	}
 }
+
+func TestEmptySecretRejected(t *testing.T) {
+	m := NewManager(Config{Expire: int64(time.Hour), Issuer: "brick"})
+
+	if _, err := m.Generate(1, ""); err == nil {
+		t.Fatal("空 secret 不该签发成功")
+	}
+
+	// 拿空密钥伪造一个 token：没配 secret 的服务必须拒绝，不能"签名对上了"就放行。
+	forged, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, Claims{
+		UserID: 1,
+		RegisteredClaims: gojwt.RegisteredClaims{
+			Issuer:    "brick",
+			ExpiresAt: gojwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+	}).SignedString([]byte(""))
+	if err != nil {
+		t.Fatalf("构造伪造 token: %v", err)
+	}
+	if _, err := m.Parse(forged); !errors.Is(err, xerr.ErrUnauthorized) {
+		t.Fatalf("空 secret 收到伪造 token 应 401，实际 %v", err)
+	}
+}
+
+func TestIssuerMismatchRejected(t *testing.T) {
+	other := NewManager(Config{Secret: "secret", Expire: int64(time.Hour), Issuer: "other"})
+	token, err := other.Generate(7, "")
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+
+	// 同一把密钥、issuer 不同：配了 Issuer 的 manager 必须拒绝。
+	if _, err := newManager("secret", time.Hour).Parse(token); !errors.Is(err, xerr.ErrUnauthorized) {
+		t.Fatalf("issuer 不匹配应 401，实际 %v", err)
+	}
+
+	// 没配 Issuer 的 manager 不校验 iss（兼容老 token），签名对就放行。
+	noIss := NewManager(Config{Secret: "secret", Expire: int64(time.Hour)})
+	if _, err := noIss.Parse(token); err != nil {
+		t.Fatalf("未配 Issuer 时不该校验 iss: %v", err)
+	}
+}

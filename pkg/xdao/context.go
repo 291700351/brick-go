@@ -12,25 +12,28 @@ import (
 )
 
 // defaultDB 是进程内的默认连接池。Init / MustNew / SetDefault 都会登记它，
-// brick gen 生成的 dao.From(ctx) 与 RunTx 从这里取连接——ServiceContext 里
-// 不再持有 *gorm.DB，repo 只吃 ctx。
+// repo 里的 xdao.DB(ctx) 与 RunTx 从这里取连接——ServiceContext 不持有 *gorm.DB，
+// repo 只吃 ctx。
 //
 // 单库单服务是常态；多库或测试里要换库，用 SetDefault 显式指定。
 var defaultDB atomic.Pointer[gorm.DB]
 
-// Init 只登记配置、不建连接。模板在 NewServiceContext 里调它，
-// 于是"只转发 rpc、压根不碰库"的服务不配 Dsn 也能起来，
-// 第一次真正取连接（DAO/Transaction/DB）时才连库。
+// 懒连接状态：只存配置、不建连接，第一次真正取连接时才连库。
+//
+// initCfg 用 atomic.Pointer 而不是普通变量：Init 允许在启动早期被多个 goroutine
+// 调用（重复初始化、测试并行），普通变量读写会有 data race。
 var (
-	initCfg  Config
+	initCfg  atomic.Pointer[Config]
 	initSet  atomic.Bool
 	initOnce sync.Once
 	initErr  error
 )
 
-// Init 登记懒连接配置，进程内可重复调用，以最后一次为准（已建立的连接不会重建）。
+// Init 登记懒连接配置（只记配置，不建连接），进程内可重复调用，以最后一次为准
+// （已建立的连接不会重建）。模板在 NewServiceContext 里调它，于是"只转发 rpc、
+// 压根不碰库"的服务不配 Dsn 也能起来。
 func Init(cfg Config) {
-	initCfg = cfg
+	initCfg.Store(&cfg)
 	initSet.Store(true)
 }
 
@@ -39,11 +42,12 @@ func lazyDB() *gorm.DB {
 	if db := defaultDB.Load(); db != nil {
 		return db
 	}
-	if !initSet.Load() {
+	cfg := initCfg.Load()
+	if !initSet.Load() || cfg == nil {
 		return nil
 	}
 	initOnce.Do(func() {
-		db, err := New(initCfg)
+		db, err := New(*cfg)
 		if err != nil {
 			initErr = err
 			return

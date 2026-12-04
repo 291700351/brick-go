@@ -360,7 +360,7 @@ cd pkg/xdao && go test -cover ./...
 单测覆盖纯逻辑：空 DSN 校验、`TranslateGormErr` 全分支、日志级别解析、SQL 单行化、默认值兜底。
 
 `ChainDao` 的行为需要 `gorm/gen` 生成的 DO 类型与真实 MySQL，pkg 内造不出这个类型，
-所以由服务的集成测试覆盖（`apps/user/api/user-api_test.go`，DSN 为占位值时自动跳过）。
+所以由业务服务自己的集成测试覆盖（模板生成的测试骨架带 DSN 占位值自动跳过）。
 
 ## 事务：`RunTx`
 
