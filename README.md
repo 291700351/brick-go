@@ -265,6 +265,39 @@ git push origin master                       # tag 必须指向已推送的提�
 删掉旧 tag 后，老项目里的 `go.mod`/`go.sum` 会因为找不到旧版本而报错，让它跑一次
 `brick deps`（见上节）把依赖升到统一版本即可。
 
+### 配置段：DB 就是 `xdao.Config`
+
+服务的 `config.Config` 不再抄一份 DB 字段，直接嵌基础库的结构体：
+
+```go
+type Config struct {
+    rest.RestConf
+    JwtAuth struct{ ... }
+    DB      xdao.Config
+}
+```
+
+```go
+xdao.Init(c.DB)   // 只登记配置，不连库；首次 xdao.DB(ctx) / RunTx 才连
+```
+
+好处是字段、默认值、yaml 标签只有一份：`Driver` 默认 mysql、连接池 100/20、生命周期 1h、
+慢查询 200ms，全在 `pkg/xdao` 的 tag 里。yaml 要注意 **时间字段必须带单位**：
+
+```yaml
+DB:
+  Driver: mysql
+  Dsn: "root:pass@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=True&loc=Local"
+  ConnMaxLifetime: 1h      # 写 3600 会报 expect string for field DB.ConnMaxLifetime
+  SlowThreshold: 200ms
+```
+
+老配置里的 `ConnMaxLifetime: 3600` / `SlowThresholdMs: 200` 要改成 `1h` / `200ms`，
+字段名也从 `SlowThresholdMs` 变成 `SlowThreshold`。`LogLevel: debug` 会自动打开逐条 op 日志。
+
+不用 go-zero 的项目直接 `yaml.Unmarshal` 到 `xdao.Config` 也能用，键名是 snake_case
+（`dsn` / `max_open_conns` / `conn_max_lifetime`）。
+
 ## 分层
 
 ```

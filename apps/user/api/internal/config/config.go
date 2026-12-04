@@ -3,7 +3,11 @@
 
 package config
 
-import "github.com/zeromicro/go-zero/rest"
+import (
+	"github.com/zeromicro/go-zero/rest"
+
+	"github.com/291700351/brick-go/pkg/xdao"
+)
 
 type Config struct {
 	rest.RestConf
@@ -13,14 +17,7 @@ type Config struct {
 		AccessExpire int64  `json:",default=86400"`
 	}
 
-	// DB 直接映射 xdao.Config，字段名保持一一对应，减少一层转换。
-	DB struct {
-		Dsn             string
-		MaxOpenConns    int    `json:",default=100"`
-		MaxIdleConns    int    `json:",default=20"`
-		ConnMaxLifetime int    `json:",default=3600"` // 秒
-		LogLevel        string `json:",default=info"` // silent / error / warn / info / debug
-		SlowThresholdMs int    `json:",default=200"`
-		TablePrefix     string `json:",optional"`
-	}
+	// DB 直接嵌 xdao.Config：字段、默认值与 yaml 标签都在基础库里。
+	// 时间是 time.Duration，yaml 里写 1h / 200ms，不能写 3600。
+	DB xdao.Config
 }

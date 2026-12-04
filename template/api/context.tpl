@@ -9,7 +9,6 @@
 package svc
 
 import (
-	"strings"
 	"time"
 
 	{{.configImport}}
@@ -36,18 +35,7 @@ func NewServiceContext(c {{.config}}) *ServiceContext {
 	// Init 只登记配置、不建立连接：纯转发 rpc 的服务不配 DB.Dsn 也能启动，
 	// 第一次真正用到 xdao.DB(ctx) / RunTx 时才连库。
 	// 多库场景用 xdao.Register(name, db) 登记命名池，再用 xdao.WithDB(ctx, name) 选库。
-	xdao.Init(xdao.Config{
-		Driver:          c.DB.Driver,
-		Dsn:             c.DB.Dsn,
-		MaxOpenConns:    c.DB.MaxOpenConns,
-		MaxIdleConns:    c.DB.MaxIdleConns,
-		ConnMaxLifetime: time.Duration(c.DB.ConnMaxLifetime) * time.Second,
-		LogLevel:        c.DB.LogLevel,
-		SlowThreshold:   time.Duration(c.DB.SlowThresholdMs) * time.Millisecond,
-		TablePrefix:     c.DB.TablePrefix,
-		// debug 级别时顺带打开逐条 op 日志（op/表/行数/耗时）
-		OpLog: strings.EqualFold(c.DB.LogLevel, "debug"),
-	})
+	xdao.Init(c.DB)
 
 	jwtManager := xjwt.NewManager(xjwt.Config{
 		Secret: c.JwtAuth.AccessSecret,

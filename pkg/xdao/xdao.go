@@ -19,38 +19,50 @@ import (
 // Driver 决定用哪种数据库：mysql（默认）/ postgres / sqlite / sqlserver，
 // 其它方言用 RegisterDriver 注册后在这里写驱动名。换库只改 Driver + Dsn，
 // 连接池、日志、事务、分页、错误翻译这些上层能力与数据库无关。
-// 字段都带 yaml / json 标签，两种加载方式都能直接认：
-//   - go-zero 的 conf（yaml → struct）：按字段名匹配，大小写不敏感（Dsn / dsn / DSN 都行）
-//   - 直接 yaml.Unmarshal：按 yaml 标签匹配，用小写下划线（dsn / max_open_conns）
 //
-// 这样既能塞进 go-zero 的 Config，也能被普通 yaml 配置（viper、自研 loader）解析。
+// 三套标签各司其职，同一个结构体能被 go-zero 的 conf、普通 yaml、json 直接用：
+//   - json：go-zero 的 conf 读它（`default=` 是 go-zero 的默认值语法），键名留空按字段名匹配，大小写不敏感
+//   - yaml：直接 yaml.Unmarshal 时用 snake_case（dsn / max_open_conns / conn_max_lifetime）
+//   - time.Duration 字段在 yaml 里必须带单位：1h / 30m / 200ms（写 3600 会报 expect string）
+//
+// 用法一：Config 里嵌它
+//
+//	type Config struct {
+//		rest.RestConf
+//		DB xdao.Config
+//	}
+//
+// 用法二：不用 go-zero 的 project 里直接读 yaml
+//
+//	var cfg struct{ DB xdao.Config }
+//	yaml.Unmarshal(data, &cfg)
 type Config struct {
 	// Driver 数据库类型，空值按 mysql 处理（兼容只有 Dsn 的老配置）。
-	Driver string `yaml:"driver" json:",omitempty"`
+	Driver string `json:",default=mysql" yaml:"driver"`
 
 	// Dsn 连接串，格式随 Driver 变化：
 	//   mysql     root:pass@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=True&loc=Local
 	//   postgres  host=127.0.0.1 user=postgres password=pass dbname=app port=5432 sslmode=disable
 	//   sqlite    /var/data/app.db 或 :memory:（内存库，进程退出即丢）
 	//   sqlserver sqlserver://sa:pass@127.0.0.1:1433?database=app
-	Dsn string `yaml:"dsn" json:",omitempty"`
+	Dsn string `json:",optional" yaml:"dsn"`
 
-	MaxOpenConns    int           `yaml:"max_open_conns" json:",omitempty"`
-	MaxIdleConns    int           `yaml:"max_idle_conns" json:",omitempty"`
-	ConnMaxLifetime time.Duration `yaml:"conn_max_lifetime" json:",omitempty"`
-	ConnMaxIdleTime time.Duration `yaml:"conn_max_idle_time" json:",omitempty"`
+	MaxOpenConns    int           `json:",default=100" yaml:"max_open_conns"`
+	MaxIdleConns    int           `json:",default=20" yaml:"max_idle_conns"`
+	ConnMaxLifetime time.Duration `json:",default=1h" yaml:"conn_max_lifetime"`
+	ConnMaxIdleTime time.Duration `json:",optional" yaml:"conn_max_idle_time"`
 
-	// LogLevel silent / error / warn / info
-	LogLevel            string        `yaml:"log_level" json:",omitempty"`
-	SlowThreshold       time.Duration `yaml:"slow_threshold" json:",omitempty"`
-	IgnoreNotFoundError bool          `yaml:"ignore_not_found_error" json:",omitempty"`
+	// LogLevel silent / error / warn / info / debug。debug 会顺带打开逐条 op 日志。
+	LogLevel            string        `json:",default=info" yaml:"log_level"`
+	SlowThreshold       time.Duration `json:",default=200ms" yaml:"slow_threshold"`
+	IgnoreNotFoundError bool          `json:",default=false" yaml:"ignore_not_found_error"`
 
-	TablePrefix        string `yaml:"table_prefix" json:",omitempty"`
-	DisablePrepareStmt bool   `yaml:"disable_prepare_stmt" json:",omitempty"`
+	TablePrefix        string `json:",optional" yaml:"table_prefix"`
+	DisablePrepareStmt bool   `json:",default=false" yaml:"disable_prepare_stmt"`
 
-	// OpLog 逐条 SQL 打一行 op 日志（op/表/行数/耗时），默认关。
-	// 排查慢接口时打开，比 GORM 的完整 SQL 日志轻。
-	OpLog bool `yaml:"op_log" json:",omitempty"`
+	// OpLog 逐条 SQL 打一行 op 日志（op/表/行数/耗时），默认关；
+	// LogLevel=debug 时自动打开，不用两处都配。排查慢接口时比 GORM 的完整 SQL 日志轻。
+	OpLog bool `json:",default=false" yaml:"op_log"`
 }
 
 // New 建立连接并配置连接池。只应该调用一次，由 ServiceContext 持有。
@@ -80,16 +92,18 @@ func New(cfg Config) (*gorm.DB, error) {
 		return nil, fmt.Errorf("xdao: open %s: %w", normalizeDriver(cfg.Driver), err)
 	}
 
-	// 逐条 SQL 的轻量 op 日志，按配置打开
-	SetOpLog(cfg.OpLog)
+	// 逐条 SQL 的轻量 op 日志：显式打开，或 LogLevel=debug 时自动打开
+	SetOpLog(cfg.OpLog || strings.EqualFold(cfg.LogLevel, "debug"))
 
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, fmt.Errorf("xdao: get sql.DB: %w", err)
 	}
 
-	maxOpen := withDefault(cfg.MaxOpenConns, 50)
-	maxIdle := withDefault(cfg.MaxIdleConns, 10)
+	// 与 Config 的 json 默认值（100/20）保持一致：不填就按 100/20，别让"代码里不填"
+	// 和"yaml 里不写"给出两套连接数。
+	maxOpen := withDefault(cfg.MaxOpenConns, 100)
+	maxIdle := withDefault(cfg.MaxIdleConns, 20)
 	if normalizeDriver(cfg.Driver) == "sqlite" {
 		// sqlite 一把写锁：连接开多了只会互相等锁。
 		// :memory: 更极端——每个连接一份独立数据，多连接直接"丢表"，所以强制单连接。
