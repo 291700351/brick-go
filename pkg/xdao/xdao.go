@@ -92,6 +92,11 @@ func New(cfg Config) (*gorm.DB, error) {
 		return nil, fmt.Errorf("xdao: open %s: %w", normalizeDriver(cfg.Driver), err)
 	}
 
+	// 雪花主键补号（内嵌 SnowflakeModel 的模型）
+	if err := registerSnowflakeCallback(db); err != nil {
+		return nil, fmt.Errorf("xdao: register snowflake callback: %w", err)
+	}
+
 	// 逐条 SQL 的轻量 op 日志：显式打开，或 LogLevel=debug 时自动打开
 	SetOpLog(cfg.OpLog || strings.EqualFold(cfg.LogLevel, "debug"))
 

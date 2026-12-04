@@ -48,5 +48,8 @@ func (SnowflakeModel) XdaoBase()      {}
 // SnowflakeId / AssignSnowflakeID 是给 Create 回调识别用的标记方法。
 // 必须用指针接收者：只有 *User 的方法集里才有它们（接口断言看得见提升方法，
 // 而反射的 MethodByName 看不见——所以不能用 BeforeCreate 钩子写在这里）。
-func (m SnowflakeModel) SnowflakeId() int64         { return m.Id }
-func (m SnowflakeModel) AssignSnowflakeID(id int64) { m.Id = id }
+func (m SnowflakeModel) SnowflakeId() int64 { return m.Id }
+
+// AssignSnowflakeID 必须用指针接收者：值接收者只会改到一个副本，
+// 插入时主键仍是 0（staticcheck 的 SA4005 就是这条）。
+func (m *SnowflakeModel) AssignSnowflakeID(id int64) { m.Id = id }
