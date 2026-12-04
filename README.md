@@ -14,7 +14,7 @@ go-zero + gorm 的 API 服务基座。把"每次开新项目都要重写一遍"�
 
 | 目录 | 内容 |
 | --- | --- |
-| `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xdao` `xid` `xjwt` `xvalidator` `xrpc`（`xgen` 已不再被 CLI 使用，仅保留历史生成能力） |
+| `pkg/` | 基础库，每包独立 `go.mod` 并单独打 tag：`xctx` `xerr` `xresp` `xhttp` `xvalidator` `xjwt` `xid` `xdao` `xrpc`（`xgen` 仅保留历史生成能力）。用法见下文[「基础库」](#基础库) |
 | `template/` | goctl 模板。`template/api`、`template/rpc` 都已接 brick（错误归一化、DB、事务），另有 `model/mongo/gateway/kube` |
 | `cmd/brick/` | CLI：`brick new` 建项目、`brick deps` 钉依赖版本、`brick completion` 出补全（**不做代码生成**）；`cmd/brick/skeleton/` 是新项目骨架 |
 | `apis/`（推荐，位置自由） | `.api` / `.proto` 定义，goctl 直接读你指定的文件 |
@@ -493,16 +493,261 @@ func (r *OrderRepo) Page(status int8, page, size int) ([]*model.Order, int64, er
 
 ## 基础库
 
+十个包，各自一个 module、各自打 tag，用哪个 `go get` 哪个。
+
 | 包 | 一句话 | 文档 |
 | --- | --- | --- |
-| `xctx` | 请求级 ctx 键（requestId） | [README](pkg/xctx/README.md) |
+| `xctx` | 请求级 ctx 键（requestId / userId / role） | [README](pkg/xctx/README.md) |
 | `xerr` | 错误模型与业务码 | [README](pkg/xerr/README.md) |
 | `xresp` | 统一响应体、分页、错误处理回调 | [README](pkg/xresp/README.md) |
-| `xhttp` | 中间件 + handler 胶水（`Handle*` / `Bind*`） | [README](pkg/xhttp/README.md) |
+| `xhttp` | 中间件 + handler 胶水（`Bind*` / `Handle*`） | [README](pkg/xhttp/README.md) |
 | `xvalidator` | 参数校验 + 中文文案 | [README](pkg/xvalidator/README.md) |
 | `xjwt` | HS256 签发/校验 | [README](pkg/xjwt/README.md) |
-| `xdao` | GORM 接入层、`ChainDao`、事务、全表写守卫 | [README](pkg/xdao/README.md) |
 | `xid` | 雪花 ID（零依赖） | [README](pkg/xid/README.md) |
+| `xdao` | GORM 接入层、事务、多库、全表写守卫 | [README](pkg/xdao/README.md) |
+| `xgen` | 表 → query/dao/repo 的生成引擎（`brick gen` 已移除，仅保留能力） | [README](pkg/xgen/README.md) |
+| `xrpc` | gRPC 拦截器：`xerr` ↔ status、requestId 透传 | [README](pkg/xrpc/README.md) |
+
+下面的片段都是"能直接贴进服务里"的最小用法，完整签名和边界条件看各包 README。
+
+### xctx：ctx 上的请求级元数据
+
+中间件负责写、业务只读，服务不用自己造 context key：
+
+```go
+id := xctx.RequestId(ctx) // 由 xhttp.RequestId / xrpc 拦截器写入，没有就返回 ""
+uid := xctx.UserID(ctx)   // 0 = 未登录（自增与雪花都从 1 开始）
+role := xctx.Role(ctx)    // 没挂 JWT 中间件的路由返回 ""
+```
+
+自己塞（单测、消息消费、定时任务）用 `xctx.WithRequestId` / `WithUserID` / `WithRole`。
+
+### xerr：错误模型
+
+一个 `*xerr.Error` 同时带业务码、HTTP 状态码和可以直接展示的文案：
+
+```go
+return xerr.ErrRecordNotFound                                 // 预置：30001 / 200
+return xerr.New(xerr.CodeForbidden, "不是你的订单")             // 自定义码
+return xerr.Newf(xerr.CodeConflict, "订单 %s 已支付", no)       // 带格式化
+return xerr.WithStatus(xerr.CodeBadGateway, 502, "上游不可用")  // 指定 HTTP 状态
+return xerr.WithCause(xerr.ErrInternal, err)                  // 保留原始 error 给日志
+```
+
+第三方错误先登记，之后整个项目自动归一：
+
+```go
+xerr.Register(redis.Nil, xerr.ErrRecordNotFound)                // 哨兵 error
+xerr.RegisterType[*json.UnmarshalTypeError](xerr.ErrParamInvalid) // 类型化 error
+```
+
+不登记也不会漏：`xresp.Fail` 兜底成 `ErrInternal`（500），但客户端拿不到有意义的 code。
+
+### xresp：统一响应体
+
+响应体固定 `{code,msg,data,requestId}`，业务里只写这几行：
+
+```go
+xresp.Ok(w, r, data)       // 成功
+xresp.OkEmpty(w, r)        // 无返回体（删除、登出）
+xresp.Fail(w, r, err)      // 失败：状态码和业务码都从 *xerr.Error 取
+xresp.Ok(w, r, xresp.NewPage(page, size, total, list)) // 分页，list 为 nil 也序列化成 []
+```
+
+框架内部错误（404/405、限流、超时、参数解析失败）在 `main` 里挂一次就同构了：
+
+```go
+httpx.SetErrorHandlerCtx(xresp.ErrorHandlerCtx)
+```
+
+### xhttp：handler 胶水
+
+模板生成的 handler 只有一行，因为"绑定 → new logic → 调用 → 写响应"都在这里：
+
+```go
+func CreateOrderHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
+    return xhttp.BindJSON(svcCtx,
+        logic.NewCreateOrderLogic,
+        (*logic.CreateOrderLogic).CreateOrder)
+}
+```
+
+四个变体按 `.api` 里有没有 request / returns 选：
+
+| 函数 | request | returns |
+| --- | --- | --- |
+| `BindJSON` | 有 | 有 |
+| `BindNoResp` | 有 | 无（goctl 没写 `returns`） |
+| `BindGet` | 无 | 有 |
+| `BindEmptyNoResp` | 无 | 无 |
+
+不走 logic 的单文件 handler 用 `xhttp.HandleJSON(w, r, fn)` / `Handle` / `HandleGet` / `HandleEmpty`。
+
+中间件与跨域：
+
+```go
+server := rest.MustNewServer(c.RestConf,
+    xhttp.CorsOption([]string{"https://app.example.com"}, true, []string{xresp.HeaderRequestId}))
+server.Use(
+    xhttp.RequestId(),                                                     // 透传或生成 X-Request-Id
+    xhttp.AccessLog(xhttp.SkipPaths("/healthz"), xhttp.WithSlowThreshold(500*time.Millisecond)),
+)
+
+svcCtx.JWTAuth = xhttp.JWTAuth(manager, xhttp.ClaimsToCtx) // 给需要登录的路由组挂上
+```
+
+### xvalidator：参数校验
+
+go-zero 的 `httpx.Parse` 只做类型绑定，业务校验放 logic 第一行：
+
+```go
+func (l *CreateOrderLogic) CreateOrder(req *types.CreateOrderReq) (*types.OrderResp, error) {
+    if err := xvalidator.Struct(req); err != nil {
+        return nil, err // 已经是可直接展示的 *xerr.Error（10001 / 400）
+    }
+    ...
+}
+```
+
+单值校验与自定义 tag：
+
+```go
+if err := xvalidator.Var(req.Size, "gte=1,lte=100"); err != nil {
+    return nil, err
+}
+xvalidator.RegisterValidation("phone", func(fl validator.FieldLevel) bool {
+    return len(fl.Field().String()) == 11
+})
+```
+
+### xjwt：签发与校验 token
+
+```go
+m := xjwt.NewManager(xjwt.Config{
+    Secret: c.JwtAuth.AccessSecret,
+    Expire: int64(time.Duration(c.JwtAuth.AccessExpire) * time.Second), // 单位是纳秒
+    Issuer: "user-api",
+})
+
+token, err := m.Generate(uid, "admin") // 登录接口签发
+claims, err := m.ParseRequest(r)       // 手动校验；挂了中间件就直接 xctx.UserID(ctx)
+expiresIn := m.Expire()                // 登录响应里的有效期
+```
+
+**`Expire` 是 `time.Duration`（纳秒）**，直接写 `86400` 拿到的是 86µs 就过期的 token，必须像上面那样 `* time.Second`。
+`Secret` 为空时 `Generate` 直接报错——空密钥签出来的 token 谁都能伪造，不允许静默成功。
+
+### xid：雪花 ID
+
+```go
+id := xid.NextInt64()  // 零初始化：节点号按 XID_NODE / WORKER_ID 环境变量取，没有就主机名哈希
+xid.SetNode(3)         // 想钉死节点号（多实例部署必须各不相同，否则同毫秒撞号）
+g, err := xid.New(3)   // 或者自己建生成器
+ids := g.NextN(100)    // 批量预分配
+```
+
+返回给前端时别直接给数字（64 位超过 2^53，Flutter Web 会丢位）：
+
+```go
+type OrderResp struct {
+    Id xid.ID `json:"id"` // 序列化成 "1876543210987654321"
+}
+```
+
+数据库字段仍是 `int64`，只有 DTO 用 `xid.ID`；反过来要把自增 ID 也转字符串用 `xid.Format(id)`。
+
+### xdao：GORM 接入层
+
+配置段直接嵌 `xdao.Config`，`Init` 只登记、不建连接：
+
+```go
+func NewServiceContext(c config.Config) *svc.ServiceContext {
+    xdao.Init(c.DB) // 不配 Dsn 也能启动，第一次真正用库时才连
+    return &svc.ServiceContext{Config: c}
+}
+```
+
+repo 就是普通 Go 代码，连接和事务都从 ctx 走：
+
+```go
+type OrderRepo struct{ ctx context.Context }
+
+func NewOrderRepo(ctx context.Context) *OrderRepo { return &OrderRepo{ctx: ctx} }
+
+func (r *OrderRepo) FindById(id int64) (*model.Order, error) {
+    var m model.Order
+    if err := xdao.DB(r.ctx).First(&m, id).Error; err != nil {
+        return nil, xdao.TranslateGormErr(err) // 记录不存在 / 唯一键冲突 / 其它
+    }
+    return &m, nil
+}
+```
+
+事务用 `RunTx`，回调里构造的 repo 自动落在同一事务（嵌套调用复用外层，不开 savepoint）：
+
+```go
+err := xdao.RunTx(ctx, func(ctx context.Context) error {
+    if err := repo.NewOrderRepo(ctx).Create(&order); err != nil {
+        return err
+    }
+    return repo.NewStockRepo(ctx).Decr(order.SkuId, 1)
+})
+```
+
+模型基座两个，都满足 `xdao.Base`：
+
+```go
+type Order struct {
+    xdao.SnowflakeModel // 或 xdao.Model（自增）；Id / CreatedAt / UpdatedAt / DeletedAt
+    No string `gorm:"size:64;uniqueIndex" json:"no"`
+}
+```
+
+多库：`xdao.Register("report", db)` 登记命名池，请求里 `ctx = xdao.WithDB(ctx, "report")`，
+之后 `xdao.DB(ctx)` 自动选库，`RunTx` 也在该库开事务（跨库写不在一个事务里）。
+
+`ChainDao`（需要 `gorm.io/gen` 的 DO）、`PageQuery`、全表写守卫、SQL/op 日志见 [pkg/xdao/README.md](pkg/xdao/README.md)。
+
+### xgen：表 → dao/repo（历史能力）
+
+`brick gen` 已移除，新项目按上面的姿势手写 repo。仍想用生成器时，在服务模块根目录放一个临时文件：
+
+```go
+//go:build ignore
+
+package main
+
+import (
+    "github.com/291700351/brick-go/pkg/xgen"
+    "user-api/internal/model"
+)
+
+func main() { xgen.MustRun([]any{&model.Order{}, &model.User{}}) }
+```
+
+`go run gen.go` 会在**当前模块**下生成 `internal/query`、`internal/dao`、`internal/repo`——
+所以必须 `cd` 到该服务的模块根再跑，在仓库根跑会把文件生成到错误位置。
+
+### xrpc：gRPC 的错误与链路
+
+服务端一行拦截器搞定"业务错误 → status、panic → Internal、requestId 注入 ctx"：
+
+```go
+s := zrpc.MustNewServer(c.RpcServerConf, func(grpcServer *grpc.Server) {
+    pb.RegisterUserServer(grpcServer, server.NewUserServer(ctx))
+})
+s.AddUnaryInterceptors(xrpc.UnaryServerInterceptor()) // 必须在 Start 之前
+```
+
+客户端必须带配套拦截器，否则拿到的是原始 status，`errors.Is(err, xerr.ErrRecordNotFound)` 不成立：
+
+```go
+cli := zrpc.MustNewClient(c.UserRpc,
+    zrpc.WithUnaryClientInterceptor(xrpc.UnaryClientInterceptor()))
+```
+
+业务码通过 status message 的 `[30001] ` 前缀往返，api 层看到的 code 与 rpc 内部一致；
+手工转换用 `xrpc.ToStatus(err)` / `xrpc.FromStatus(err)`，取链路 id 用 `xrpc.RequestId(ctx)`。
 
 ### 被外部服务引用
 

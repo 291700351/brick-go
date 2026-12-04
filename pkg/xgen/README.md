@@ -9,19 +9,33 @@
 ## 为什么不是一个普通库
 
 `gorm/gen` 的 `ApplyBasic` 拿不到反射出来的类型，只能让**目标模块自己**编译一次、把模型的零值传进来。
-所以 `brick gen` 做的是：解析 `internal/model` 得到类型名 → 在服务模块里写一个 `_gentmp/main.go`
-（`xgen.MustRun([]any{model.User{}, ...})`）→ `go run ./_gentmp`。
+所以流程一定是：在服务模块里放一个临时 main，把 `model` 的零值传给 `Run`，再 `go run` 它。
 
 ## 用法
 
-业务方不直接 import 这个包：
+在**服务模块根目录**（`go.mod` 所在处）建一个临时文件，跑完删掉：
 
-```bash
-brick gen                       # 扫描 ./apps
-brick gen ./apps/order/api      # 只生成一个
+```go
+//go:build ignore
+
+package main
+
+import (
+    "github.com/291700351/brick-go/pkg/xgen"
+    "user-api/internal/model"
+)
+
+func main() { xgen.MustRun([]any{&model.Order{}, &model.User{}}) }
 ```
 
-`brick gen` 发现服务 `go.mod` 里没有 xgen 时会自动 `go get github.com/291700351/brick-go/pkg/xgen@latest`。
+```bash
+cd user-api      # 必须在模块根，生成物落到 ./internal 下
+go get github.com/291700351/brick-go/pkg/xgen@v0.3.10
+go run gen.go
+```
+
+`Run` 用的是**当前工作目录**：在仓库根跑会把 `internal/` 生成到仓库根，看产物位置对不对再继续。
+模型必须是指针或值都行，只要类型是真模型——靠反射拿不到泛型 DO。
 
 ## 生成物
 

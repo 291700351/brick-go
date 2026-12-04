@@ -327,18 +327,33 @@ err = xdao.TranslateGormErr(err)
 | 其它 | `xerr.ErrInternal`（50000 / 500，原因留在 cause） |
 | 已是 `*xerr.Error` | 原样返回，不再包一层 |
 
-## 事务
+## 事务：`RunTx`
+
+业务只用一个入口，回调里构造的 repo 自动落同一事务：
+
+```go
+err := xdao.RunTx(ctx, func(ctx context.Context) error {
+    if err := repo.NewOrderRepo(ctx).Create(&order); err != nil {
+        return err         // 返回 error 就回滚
+    }
+    return repo.NewStockRepo(ctx).Decr(order.SkuId, 1)
+})
+```
+
+- 外层已有事务时直接复用，不嵌 savepoint；
+- 返回 error 回滚，panic 也回滚（gorm 的 `Transaction` 内置 recover 后重抛）；
+- 事务落在哪个库由 ctx 决定：`WithDB(ctx, "report")` 就在 report 库开事务，跨库写不在一个事务里；
+- 没有连接池时返回 `xerr.CodeInternal`，不会 panic。
+
+底层原语 `xdao.Tx(ctx, db, fn)` 只做 Begin/Commit/Rollback、不改 ctx，需要显式拿 `*gorm.DB` 时才用：
 
 ```go
 err := xdao.Tx(ctx, db, func(tx *gorm.DB) error {
-    q := query.Use(tx)                                   // 事务内重新取 query
+    q := query.Use(tx)                     // 事务内重新取 query
     return xdao.WrapDao(q.Stock.WithContext(ctx), q.Stock.Id).
         UpdatesById(pid, map[string]any{"count": gorm.Expr("count - 1")})
 })
 ```
-
-`Tx` 只做 Begin/Commit/Rollback。在服务里更推荐 `svcCtx.Transaction`：它把事务塞进 ctx，
-回调里的 `DAO(ctx)` / `XxxRepo(ctx)` 自动落同一事务，且嵌套调用直接复用外层（不开 savepoint）。
 
 ## 日志
 
@@ -377,14 +392,3 @@ CVE-2026-142187（CVSS 6.5，2026-12 披露）影响 **gorm ≤ 1.31.2**：`Migr
 - gorm 目前最新仍是 1.31.2，等 1.31.3+ 修完再升级；升级前在 Mend / Qodana 里标
   "不可达，待上游修复" 即可，别当成误报直接忽略。
 
-## 事务：`RunTx`
-
-```go
-err := xdao.RunTx(ctx, func(ctx context.Context) error {
-    return repo.NewOrderRepo(ctx).Create(&order) // ctx 里已绑事务
-})
-```
-
-- 外层已有事务时直接复用，不嵌套；
-- 没有连接池时返回 `xerr.CodeInternal`，不会 panic；
-- 底层原语 `xdao.Tx(ctx, db, fn)` 只开事务不改 ctx，一般不用。
