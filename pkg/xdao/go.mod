@@ -3,9 +3,9 @@ module github.com/291700351/brick-go/pkg/xdao
 go 1.27.4
 
 require (
-	github.com/291700351/brick-go/pkg/xerr v0.3.10
-	github.com/291700351/brick-go/pkg/xid v0.3.10
-	github.com/291700351/brick-go/pkg/xresp v0.3.10
+	github.com/291700351/brick-go/pkg/xerr v0.3.11
+	github.com/291700351/brick-go/pkg/xid v0.3.11
+	github.com/291700351/brick-go/pkg/xresp v0.3.11
 	github.com/glebarez/sqlite v1.11.0
 	github.com/zeromicro/go-zero v1.11.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -25,7 +25,7 @@ replace (
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
-	github.com/291700351/brick-go/pkg/xctx v0.3.10 // indirect
+	github.com/291700351/brick-go/pkg/xctx v0.3.11 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/fatih/color v1.19.0 // indirect
