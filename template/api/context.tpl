@@ -9,6 +9,7 @@
 package svc
 
 import (
+	"strings"
 	"time"
 
 	{{.configImport}}
@@ -16,6 +17,7 @@ import (
 	"github.com/291700351/brick-go/pkg/xdao"
 	"github.com/291700351/brick-go/pkg/xhttp"
 	"github.com/291700351/brick-go/pkg/xjwt"
+	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/rest"
 )
 
@@ -36,6 +38,12 @@ func NewServiceContext(c {{.config}}) *ServiceContext {
 	// 第一次真正用到 xdao.DB(ctx) / RunTx 时才连库。
 	// 多库场景用 xdao.Register(name, db) 登记命名池，再用 xdao.WithDB(ctx, name) 选库。
 	xdao.Init(c.DB)
+
+	// etc 里的 AccessSecret 是占位值（CHANGE_ME 开头）或为空时，启动就喊出来：
+	// 空值会让所有 JWT 路由 401，占位值则等于公开密钥——两种都不该带到线上。
+	if strings.HasPrefix(c.JwtAuth.AccessSecret, "CHANGE_ME") || c.JwtAuth.AccessSecret == "" {
+		logx.Errorf("JwtAuth.AccessSecret 还是占位值/为空：占位值等于公开密钥，空值会让 JWT 路由全部 401，部署前务必替换")
+	}
 
 	jwtManager := xjwt.NewManager(xjwt.Config{
 		Secret: c.JwtAuth.AccessSecret,

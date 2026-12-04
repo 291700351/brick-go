@@ -65,7 +65,7 @@ func main() {
 	}
 
 	st, _ := os.Stat(out)
-	fmt.Printf("packed %s (%d KB, %d entries, root=%s)\n", out, st.Size()/1024, len(entries), root)
+	_, _ = fmt.Printf("packed %s (%d KB, %d entries, root=%s)\n", out, st.Size()/1024, len(entries), root)
 }
 
 type entry struct {

@@ -62,7 +62,7 @@ func resolvePkgVersion(name string) string {
 	v := maxVersion(cands)
 	if v == "" {
 		if fb := pkgFallback[name]; fb != "" {
-			fmt.Fprintf(os.Stderr, "  %s 取不到版本（代理未索引？），用内置版本 %s\n", name, fb)
+			infof("  %s 取不到版本（代理未索引？），用内置版本 %s\n", name, fb)
 			v = fb
 		}
 	}
@@ -265,7 +265,7 @@ func ensureRequires(dir string, names []string) error {
 		return err
 	}
 	for _, mod := range missing {
-		fmt.Fprintf(os.Stderr, "  require %s %s\n", strings.TrimPrefix(mod, pkgModulePrefix), added[mod])
+		infof("  require %s %s\n", strings.TrimPrefix(mod, pkgModulePrefix), added[mod])
 	}
 	return nil
 }
@@ -317,19 +317,19 @@ func runDeps(args []string) error {
 		return fmt.Errorf("%s 下没有 Go 模块（先用 goctl 生成服务并 go mod init）", root)
 	}
 	for _, d := range dirs {
-		fmt.Printf("%-32s deps\n", d)
+		outf("%-32s deps\n", d)
 		names := scanPkgImports(d)
 		if len(names) == 0 {
 			names = sortedPkgNames()
 		}
 		if err := getModules(d, names); err != nil {
-			fmt.Fprintf(os.Stderr, "  警告: %v\n", err)
+			infof("  警告: %v\n", err)
 		}
 		if err := tidy(d); err != nil {
 			return fmt.Errorf("%s: tidy 失败（网络或代理？）: %w", d, err)
 		}
 	}
-	fmt.Fprintf(os.Stderr, "完成：%d 个模块已按识别到的版本升级并 tidy。\n", len(dirs))
+	infof("完成：%d 个模块已按识别到的版本升级并 tidy。\n", len(dirs))
 	return nil
 }
 
@@ -406,7 +406,7 @@ func getModules(dir string, names []string) error {
 			failed = append(failed, n+"(无版本)")
 			continue
 		}
-		fmt.Fprintf(os.Stderr, "  get %-11s %s\n", n, v)
+		infof("  get %-11s %s\n", n, v)
 		cmd := exec.Command("go", "get", pkgModulePrefix+n+"@"+v)
 		cmd.Dir = dir
 		cmd.Env = env

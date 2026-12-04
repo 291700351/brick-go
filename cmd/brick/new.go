@@ -40,22 +40,22 @@ func runNew(args []string) error {
 	}
 
 	// 1. 铺骨架：只有 Makefile / go.work / template / script / 示例 api，不含基础库源码
-	fmt.Fprintf(os.Stderr, "1/3 生成项目骨架 -> %s\n", abs)
+	infof("1/3 生成项目骨架 -> %s\n", abs)
 	if err := extractScaffold(abs); err != nil {
 		return fmt.Errorf("解压内嵌骨架: %w", err)
 	}
 
 	// 2. README 里写清楚本项目的 module 与依赖方式
-	fmt.Fprintln(os.Stderr, "2/3 写 README.md")
+	infoln("2/3 写 README.md")
 	if err := renderReadme(abs, opts.newModule); err != nil {
 		return err
 	}
 
 	// 3. 可选：git init
 	if opts.initGit {
-		fmt.Fprintln(os.Stderr, "3/3 git init + 首次提交")
+		infoln("3/3 git init + 首次提交")
 		if err := initGit(abs); err != nil {
-			fmt.Fprintf(os.Stderr, "警告: git 初始化失败（可稍后手动做）: %v\n", err)
+			infof("警告: git 初始化失败（可稍后手动做）: %v\n", err)
 		}
 	}
 
@@ -108,17 +108,17 @@ func renderReadme(dir, module string) error {
 }
 
 func printNextSteps(dir string, opts newOptions) {
-	fmt.Printf("\n完成: %s   module: %s\n\n下一步:\n", dir, opts.newModule)
-	fmt.Println("  cd " + dir)
-	fmt.Println("  mkdir -p apps/user/api && cd apps/user/api && go mod init userapi")
-	fmt.Println("  goctl api go --api ../../../apis/user/v1/user.api --dir . --home ../../../template")
-	fmt.Println("  cd - && go work use ./apps/user/api && brick deps apps/user/api")
-	fmt.Println("  vi apps/user/api/internal/model/user.go               # 定义表")
-	fmt.Println("  vi apps/user/api/internal/repo/user.go                # 手写 repo（xdao.DB(ctx)）")
-	fmt.Println("  make all                                              # 编译")
-	fmt.Println()
-	fmt.Println("提示: 基础库不在本项目里，依赖走 go.mod（brick deps 负责钉版本）。")
-	fmt.Println("      brick 不做代码生成：api/rpc 用 goctl，repo 手写。")
+	outf("\n完成: %s   module: %s\n\n下一步:\n", dir, opts.newModule)
+	outln("  cd " + dir)
+	outln("  mkdir -p apps/user/api && cd apps/user/api && go mod init userapi")
+	outln("  goctl api go --api ../../../apis/user/v1/user.api --dir . --home ../../../template")
+	outln("  cd - && go work use ./apps/user/api && brick deps apps/user/api")
+	outln("  vi apps/user/api/internal/model/user.go               # 定义表")
+	outln("  vi apps/user/api/internal/repo/user.go                # 手写 repo（xdao.DB(ctx)）")
+	outln("  make all                                              # 编译")
+	outln()
+	outln("提示: 基础库不在本项目里，依赖走 go.mod（brick deps 负责钉版本）。")
+	outln("      brick 不做代码生成：api/rpc 用 goctl，repo 手写。")
 }
 
 // initGit 建一个新仓库并提交首版；本机没配身份时用占位身份兜底。

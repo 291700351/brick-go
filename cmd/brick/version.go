@@ -51,8 +51,8 @@ func short(rev string) string {
 }
 
 func printVersion() {
-	fmt.Printf("brick %s\n", versionString())
+	outf("brick %s\n", versionString())
 	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Path != "" {
-		fmt.Printf("  module: %s\n", strings.TrimSpace(bi.Main.Path))
+		outf("  module: %s\n", strings.TrimSpace(bi.Main.Path))
 	}
 }

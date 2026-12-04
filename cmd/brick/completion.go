@@ -28,11 +28,11 @@ func runCompletion(args []string) error {
 	}
 	switch args[0] {
 	case "bash":
-		fmt.Print(bashCompletion())
+		outRaw(bashCompletion())
 	case "zsh":
-		fmt.Print(zshCompletion())
+		outRaw(zshCompletion())
 	case "fish":
-		fmt.Print(fishCompletion())
+		outRaw(fishCompletion())
 	default:
 		return fmt.Errorf("不支持的 shell: %s（可选 bash|zsh|fish）", args[0])
 	}

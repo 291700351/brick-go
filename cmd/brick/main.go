@@ -9,7 +9,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 )
 
@@ -32,18 +31,18 @@ func main() {
 	case "help", "-h", "--help":
 		usage()
 	default:
-		fmt.Fprintf(os.Stderr, "未知子命令: %s\n\n", os.Args[1])
+		infof("未知子命令: %s\n\n", os.Args[1])
 		usage()
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "brick:", err)
+		infoln("brick:", err)
 		os.Exit(1)
 	}
 }
 
 func usage() {
-	fmt.Fprintf(os.Stderr, `brick %s —— brick-go 脚手架
+	infof(`brick %s —— brick-go 脚手架
 
 用法:
   brick new <目标目录> <module 前缀> [选项]   建新项目（只带模板与脚本，基础库走 go.mod）
@@ -79,5 +78,5 @@ deps 选项:
 新项目依赖已发布的 github.com/291700351/brick-go/pkg/*，不复制基础库源码，
 也不带代码生成器：repo / dao 在服务里手写。
 `, versionString())
-	fmt.Fprint(os.Stderr, shellInitHint())
+	infoRaw(shellInitHint())
 }

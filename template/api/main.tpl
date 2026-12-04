@@ -7,13 +7,13 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"net/http"
 
 	{{.importPackages}}
 
 	"github.com/291700351/brick-go/pkg/xerr"
 	"github.com/291700351/brick-go/pkg/xresp"
+	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/rest/httpx"
 )
 
@@ -40,6 +40,7 @@ func main() {
 	ctx := svc.NewServiceContext(c)
 	handler.RegisterHandlers(server, ctx)
 
-	fmt.Printf("Starting server at %s:%d...\n", c.Host, c.Port)
+	// 走 logx，别用 fmt.Printf：服务日志要能带 requestId / 分级，也省掉 IDE 的 unhandled error 告警。
+	logx.Infof("Starting server at %s:%d...", c.Host, c.Port)
 	server.Start()
 }
