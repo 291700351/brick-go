@@ -1,6 +1,6 @@
 module github.com/291700351/brick-go/pkg/xvalidator
 
-go 1.27.3
+go 1.27.4
 
 require (
 	github.com/291700351/brick-go/pkg/xerr v0.3.10
@@ -13,10 +13,10 @@ require (
 	github.com/go-playground/universal-translator v0.18.1 // indirect
 	github.com/leodido/go-urn v1.4.0 // indirect
 	github.com/stretchr/testify v1.9.0 // indirect
-	golang.org/x/crypto v0.33.0 // indirect
-	golang.org/x/net v0.34.0 // indirect
-	golang.org/x/sys v0.30.0 // indirect
-	golang.org/x/text v0.22.0 // indirect
+	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 )
 
 replace github.com/291700351/brick-go/pkg/xerr => ../xerr

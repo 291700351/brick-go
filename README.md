@@ -28,10 +28,11 @@ git clone https://github.com/291700351/brick-go.git && cd brick-go
 
 make all       # 逐个模块 build + vet
 make lint      # 逐个模块 staticcheck（首次自动装到 bin/staticcheck，不依赖 PATH）
+make vuln      # 逐个模块 govulncheck（Go 官方漏洞库，首次自动装到 bin/govulncheck）
 make test      # 逐个模块 go test
 ```
 
-Go 版本以 `go.work` 为准（当前 `1.27.3`），首次构建会自动拉 toolchain；`GOPROXY=https://goproxy.cn,direct` 可加速。
+Go 版本以 `go.work` 为准（当前 `1.27.4`，工具链补丁版本别降：`1.27.4` 修了 stdlib 的漏洞），首次构建会自动拉 toolchain；`GOPROXY=https://goproxy.cn,direct` 可加速。
 
 命令都写在 `Makefile` 里，`make help` 有清单。模块清单是 `find . -name go.mod` 自动发现的，**新服务不用改 Makefile**。
 
@@ -566,6 +567,7 @@ tag 还没上线就会拉不到。
 ```bash
 make test                 # 全仓
 make lint                 # staticcheck；首次自动装 bin/staticcheck（固定 v0.8.2）
+make vuln                 # govulncheck；首次自动装 bin/govulncheck，有漏洞会列出模块与修复版本
 cd pkg/xresp && go test -cover ./...   # 单包 + 覆盖率
 cd pkg/xdao && go test -race ./...     # 并发相关改动（连接池、路由、回调）
 ```
