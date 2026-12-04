@@ -24,6 +24,18 @@ $(STATICCHECK):
 	@printf "install staticcheck %s (%s)\n" "$(STATICCHECK_VERSION)" "$(if $(GO_TOOLCHAIN),$(GO_TOOLCHAIN),local toolchain)"
 	@$(LINT_GOTOOLCHAIN) GOBIN=$(LOCALBIN) go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
 
+# ---- 依赖漏洞扫描 -------------------------------------------------------------
+# govulncheck 走 Go 官方漏洞库（可执行性分析），和 IDE 里 Mend/Qodana 的名单不总一致：
+# 它只报"真的能被执行到"的漏洞，噪音小。模块级扫描（-scan=module）连没调用的依赖一起看，
+# 适合当升级清单用。
+GOVULNCHECK_VERSION ?= v1.10.0
+GOVULNCHECK         ?= $(LOCALBIN)/govulncheck
+
+$(GOVULNCHECK):
+	@mkdir -p $(LOCALBIN)
+	@printf "install govulncheck %s (%s)\n" "$(GOVULNCHECK_VERSION)" "$(if $(GO_TOOLCHAIN),$(GO_TOOLCHAIN),local toolchain)"
+	@$(LINT_GOTOOLCHAIN) GOBIN=$(LOCALBIN) go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+
 # ---- go.work 自检 -------------------------------------------------------------
 # go.work 里列了不存在的模块（删了服务目录却没 dropuse 就会这样）时，所有 go 命令都会失败，
 # 而且每个模块报的错还不一样。这里先统一查一遍，给出能直接抄的修复命令。
@@ -36,13 +48,14 @@ work-check:
 		exit 1; \
 	fi
 
-.PHONY: help all build vet lint work-check fmt tidy test clean
+.PHONY: help all build vet lint vuln work-check fmt tidy test clean
 
 help:
 	@echo "make all      # 所有模块 build + vet"
 	@echo "make build    # 逐个模块 go build ./..."
 	@echo "make vet      # 逐个模块 go vet ./..."
 	@echo "make lint     # 逐个模块 staticcheck（首次自动装到 bin/）"
+	@echo "make vuln     # 逐个模块 govulncheck（首次自动装到 bin/）"
 	@echo "make fmt      # gofmt -w 全仓 .go"
 	@echo "make tidy     # 逐个模块 go mod tidy（拉 brick pkg 依赖）"
 	@echo "make test     # 逐个模块 go test"
@@ -54,6 +67,13 @@ build:
 
 vet:
 	@set -e; for d in $(MODULES); do printf "vet   %-24s" $$d; ( cd $$d && go vet ./... ) && echo " ok"; done
+
+vuln: work-check $(GOVULNCHECK)
+	@set -e; for d in $(MODULES); do printf "vuln  %-18s" $$d; \
+		( cd $$d && GOWORK=off $(GOVULNCHECK) -scan=module ) >/tmp/govuln.$$$$ 2>&1 \
+		&& { if grep -q "Vulnerability #" /tmp/govuln.$$$$; then echo " 有漏洞"; cat /tmp/govuln.$$$$; rm -f /tmp/govuln.$$$$; exit 1; fi; echo " ok"; } \
+		|| { echo " 扫描失败"; cat /tmp/govuln.$$$$ 2>/dev/null; rm -f /tmp/govuln.$$$$; exit 1; }; \
+		rm -f /tmp/govuln.$$$$; done
 
 lint: work-check $(STATICCHECK)
 	@set -e; for d in $(MODULES); do printf "lint  %-18s" $$d; ( cd $$d && $(STATICCHECK) ./... ) && echo " ok"; done

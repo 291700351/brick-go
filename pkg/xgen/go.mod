@@ -1,6 +1,6 @@
 module github.com/291700351/brick-go/pkg/xgen
 
-go 1.27.3
+go 1.27.4
 
 require gorm.io/gen v0.3.29
 
@@ -16,9 +16,9 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/tools v0.53.1-0.20261126161324-9b1bd87ef490 // indirect
-	gorm.io/datatypes v1.2.7 // indirect
-	gorm.io/driver/mysql v1.6.0 // indirect
+	gorm.io/datatypes v1.2.4 // indirect
+	gorm.io/driver/mysql v1.5.7 // indirect
 	gorm.io/gorm v1.31.2 // indirect
-	gorm.io/hints v1.1.2 // indirect
+	gorm.io/hints v1.1.0 // indirect
 	gorm.io/plugin/dbresolver v1.6.2 // indirect
 )
