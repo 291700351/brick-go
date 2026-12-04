@@ -7,7 +7,6 @@ package main
 
 import (
 	"flag"
-	"time"
 
 	{{.imports}}
 
@@ -31,18 +30,7 @@ func main() {
 
 	// 与 api 模板同一套 xdao.Config 字段。Init 只登记配置不连库：
 	// 只做计算/转发的 rpc 不配 Dsn 也能启动，真用到 DAO 时才连接。
-	xdao.Init(xdao.Config{
-		Driver:             c.DB.Driver,
-		Dsn:                c.DB.Dsn,
-		MaxOpenConns:       c.DB.MaxOpenConns,
-		MaxIdleConns:       c.DB.MaxIdleConns,
-		ConnMaxLifetime:    time.Duration(c.DB.ConnMaxLifetime) * time.Second,
-		LogLevel:           c.DB.LogLevel,
-		SlowThreshold:      time.Duration(c.DB.SlowThresholdMs) * time.Millisecond,
-		TablePrefix:        c.DB.TablePrefix,
-		IgnoreNotFoundError: c.DB.IgnoreNotFoundError,
-		OpLog:              c.DB.LogLevel == "debug",
-	})
+	xdao.Init(c.DB)
 
 	ctx := svc.NewServiceContext(c)
 

@@ -37,7 +37,7 @@ db := xdao.MustNew(xdao.Config{
 | --- | --- | --- |
 | `Driver` | mysql | 数据库类型，空值按 mysql；别名 `mariadb`/`postgresql`/`sqlite3`/`mssql` 自动归一 |
 | `Dsn` | 必填 | 按 `Driver` 决定的连接串，空或空白直接报错 |
-| `MaxOpenConns` / `MaxIdleConns` | 50 / 10 | `<=0` 用默认 |
+| `MaxOpenConns` / `MaxIdleConns` | 100 / 20 | `<=0` 用默认，与 yaml 的 `default=100/20` 一致 |
 | `ConnMaxLifetime` | 1h | `<=0` 用默认 |
 | `ConnMaxIdleTime` | 不设置 | 只在 `>0` 时生效 |
 | `LogLevel` | warn | `silent/error/warn/info`，未识别按 warn（不静默丢日志） |
@@ -46,6 +46,39 @@ db := xdao.MustNew(xdao.Config{
 | `TablePrefix` | 空 | 表名前缀 |
 | `DisablePrepareStmt` | false | 关掉 prepared statement 缓存 |
 | `OpLog` | false | 逐条 SQL 打一行 `op/表/行数/耗时` |
+
+## 在 go-zero 项目里当配置段用
+
+`Config` 带好了 go-zero 的 `json` 标签和默认值，直接嵌进服务的 `Config` 就行，不用再抄一份字段：
+
+```go
+type Config struct {
+    rest.RestConf
+    DB xdao.Config
+}
+```
+
+```go
+xdao.Init(c.DB)   // 只登记，不连库；第一次用 DB(ctx) / RunTx 才连
+```
+
+yaml 里注意 **`time.Duration` 字段要带单位**，写数字会报 `expect string for field DB.ConnMaxLifetime`：
+
+```yaml
+DB:
+  Driver: mysql
+  Dsn: "root:pass@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=True&loc=Local"
+  MaxOpenConns: 100
+  MaxIdleConns: 20
+  ConnMaxLifetime: 1h      # 不是 3600
+  ConnMaxIdleTime: 30m
+  LogLevel: info
+  SlowThreshold: 200ms     # 不是 200
+```
+
+不用 go-zero 的普通项目，直接 `yaml.Unmarshal` 也行（`Config` 带 `yaml` 标签，键名是 snake_case：
+`dsn` / `max_open_conns` / `conn_max_lifetime`）。`LogLevel: debug` 会自动打开逐条 op 日志，
+不必再单独配 `OpLog`。
 
 ## 支持哪些数据库
 

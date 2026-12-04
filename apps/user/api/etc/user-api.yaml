@@ -3,12 +3,14 @@ Host: 0.0.0.0
 Port: 8888
 
 DB:
+  Driver: mysql
   Dsn: "root:CHANGE_ME@tcp(127.0.0.1:3306)/brick?charset=utf8mb4&parseTime=True&loc=Local"
   MaxOpenConns: 100
   MaxIdleConns: 20
-  ConnMaxLifetime: 3600
+  ConnMaxLifetime: 1h
+  ConnMaxIdleTime: 30m
   LogLevel: info
-  SlowThresholdMs: 200
+  SlowThreshold: 200ms
 
 JwtAuth:
   AccessSecret: "CHANGE_ME_dev_only_secret"

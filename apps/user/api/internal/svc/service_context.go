@@ -8,7 +8,6 @@
 package svc
 
 import (
-	"strings"
 	"time"
 
 	"api/internal/config"
@@ -33,16 +32,8 @@ type ServiceContext struct {
 
 func NewServiceContext(c config.Config) *ServiceContext {
 	// Init 只登记配置、不建立连接：第一次真正用到 DAO / RunTx 时才连库。
-	xdao.Init(xdao.Config{
-		Dsn:             c.DB.Dsn,
-		MaxOpenConns:    c.DB.MaxOpenConns,
-		MaxIdleConns:    c.DB.MaxIdleConns,
-		ConnMaxLifetime: time.Duration(c.DB.ConnMaxLifetime) * time.Second,
-		LogLevel:        c.DB.LogLevel,
-		SlowThreshold:   time.Duration(c.DB.SlowThresholdMs) * time.Millisecond,
-		TablePrefix:     c.DB.TablePrefix,
-		OpLog:           strings.EqualFold(c.DB.LogLevel, "debug"),
-	})
+	// Init 只登记配置、不建立连接：第一次真正用到 xdao.DB(ctx) / RunTx 时才连库。
+	xdao.Init(c.DB)
 
 	jwtManager := xjwt.NewManager(xjwt.Config{
 		Secret: c.JwtAuth.AccessSecret,
