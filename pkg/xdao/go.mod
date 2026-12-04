@@ -3,9 +3,9 @@ module github.com/291700351/brick-go/pkg/xdao
 go 1.27.3
 
 require (
-	github.com/291700351/brick-go/pkg/xerr v0.3.7
-	github.com/291700351/brick-go/pkg/xid v0.3.7
-	github.com/291700351/brick-go/pkg/xresp v0.3.7
+	github.com/291700351/brick-go/pkg/xerr v0.3.8
+	github.com/291700351/brick-go/pkg/xid v0.3.8
+	github.com/291700351/brick-go/pkg/xresp v0.3.8
 	github.com/glebarez/sqlite v1.11.0
 	github.com/zeromicro/go-zero v1.6.6
 	gopkg.in/yaml.v3 v3.0.1
