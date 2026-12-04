@@ -2,12 +2,13 @@
 MODULES := $(shell find . -name go.mod -not -path './.git/*' \
 	| sed -e 's|/go.mod$$||' -e 's|^\./||' | sort)
 
-.PHONY: help all build vet fmt tidy test example cli clean
+.PHONY: help all build vet lint fmt tidy test example cli clean
 
 help:
 	@echo "make all      # 所有模块 build + vet"
 	@echo "make build    # 逐个模块 go build ./..."
 	@echo "make vet      # 逐个模块 go vet ./..."
+	@echo "make lint     # 逐个模块 staticcheck（没装会提示安装命令）"
 	@echo "make fmt      # gofmt -w 全仓 .go"
 	@echo "make tidy     # 逐个模块 go mod tidy"
 	@echo "make example  # 起 apps/user/api（需 MySQL）"
@@ -18,6 +19,11 @@ all: build vet
 
 build:
 	@set -e; for d in $(MODULES); do printf "build %-18s" $$d; ( cd $$d && go build ./... ) && echo " ok"; done
+
+lint:
+	@command -v staticcheck >/dev/null 2>&1 || { \
+		echo "缺少 staticcheck，先装：go install honnef.co/go/tools/cmd/staticcheck@latest"; exit 1; }
+	@set -e; for d in $(MODULES); do printf "lint  %-18s" $$d; ( cd $$d && staticcheck ./... ) && echo " ok"; done
 
 vet:
 	@set -e; for d in $(MODULES); do printf "vet   %-18s" $$d; ( cd $$d && go vet ./... ) && echo " ok"; done

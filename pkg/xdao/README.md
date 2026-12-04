@@ -47,6 +47,13 @@ db := xdao.MustNew(xdao.Config{
 | `DisablePrepareStmt` | false | 关掉 prepared statement 缓存 |
 | `OpLog` | false | 逐条 SQL 打一行 `op/表/行数/耗时` |
 
+### 雪花主键
+
+内嵌 `xdao.SnowflakeModel` 的模型，`Create` / `CreateInBatches` 会自动补号：回调在
+`gorm:create` 之前跑，`Id` 为 0 才补，调用方自己指定了主键就不覆盖。业务代码不用再手写
+`xid.NextInt64()`（手写也不会错，只是重复）。补号实现见 `snowflake.go`，用接口断言识别模型，
+普通 `Model`（自增主键）完全不受影响。
+
 ## 在 go-zero 项目里当配置段用
 
 `Config` 带好了 go-zero 的 `json` 标签和默认值，直接嵌进服务的 `Config` 就行，不用再抄一份字段：
@@ -158,7 +165,7 @@ orders, err := repo.NewOrderRepo(ctx).Query().Find()
 | 基座 | 主键 | 软删 | 适用 |
 | --- | --- | --- | --- |
 | `Model` | 自增 `Id` | `DeletedAt` | 单库单表、插入后才需要 ID |
-| `SnowflakeModel` | 雪花 `Id`（DB 级 Create 回调赋值） | `DeletedAt` | 分库分表、写库前就要 ID、给前端当单号 |
+| `SnowflakeModel` | 雪花 `Id`（Create 回调自动补号） | `DeletedAt` | 分库分表、写库前就要 ID、给前端当单号 |
 
 ```go
 type Order struct {

@@ -10,7 +10,6 @@ import (
 
 	"github.com/291700351/brick-go/pkg/xdao"
 	"github.com/291700351/brick-go/pkg/xerr"
-	"github.com/291700351/brick-go/pkg/xid"
 )
 
 // UserRepo 用户仓储：手写，不依赖任何代码生成器。
@@ -66,11 +65,9 @@ func (r *UserRepo) ExistsByPhone(phone string, excludeId int64) (bool, error) {
 	return count > 0, nil
 }
 
-// Create 主键是雪花号，落库前补号；唯一索引冲突会被翻译成 xerr.ErrConflict。
+// Create 雪花主键由 xdao 的 Create 回调补号（见 xdao/snowflake.go），这里不用管；
+// 唯一索引冲突会被翻译成 xerr.ErrConflict。
 func (r *UserRepo) Create(entity *model.User) error {
-	if entity.Id == 0 {
-		entity.Id = xid.NextInt64()
-	}
 	if err := r.db().Create(entity).Error; err != nil {
 		return xdao.TranslateGormErr(err)
 	}

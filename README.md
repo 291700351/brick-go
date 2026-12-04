@@ -27,6 +27,7 @@ go-zero + gorm 的 API 服务基座。把"每次开新项目都要重写一遍"�
 git clone https://github.com/291700351/brick-go.git && cd brick-go
 
 make all       # 逐个模块 build + vet
+make lint      # 逐个模块 staticcheck（需先 go install honnef.co/go/tools/cmd/staticcheck@latest）
 make test      # 逐个模块 go test
 make example   # 起示例服务（先改 apps/user/api/etc/user-api.yaml 的 DB.Dsn）
 ```
@@ -563,8 +564,14 @@ tag 还没上线就会拉不到。
 
 ```bash
 make test                 # 全仓
+make lint                 # staticcheck；需要 staticcheck 在 PATH 里
 cd pkg/xresp && go test -cover ./...   # 单包 + 覆盖率
+cd pkg/xdao && go test -race ./...     # 并发相关改动（连接池、路由、回调）
 ```
+
+`staticcheck` 的两条检查在 `staticcheck.conf` 里刻意关掉，别当成漏配：`SA5008`
+（go-zero 的 `json:",default=100"` 不是标准 json 选项）、`ST1003`（全项目统一 `Id`）。
+业务项目（`brick new` 生成的骨架）还会关掉 `ST1000`：`internal/*` 是包内实现，不需要包注释。
 
 `pkg` 的测试都在包内（`*_test.go`），不依赖 MySQL：`xdao` 用纯 Go 的 sqlite 内存库验证连接、事务、多库路由与配置解析。
 `xdao.ChainDao` 需要 `gorm/gen` 生成的 DO 类型，pkg 内造不出来，行为验证放在服务的集成测试里

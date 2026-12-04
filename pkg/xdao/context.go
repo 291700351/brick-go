@@ -95,17 +95,7 @@ func DBFrom(ctx context.Context, fallback *gorm.DB) *gorm.DB {
 // DB 解析顺序：事务 > ctx 上 WithDB 指定的命名池 > 默认池。
 // 不指定库时行为和以前完全一致；指定了但没登记会 panic（配置问题，别静默落到默认库）。
 func DB(ctx context.Context) *gorm.DB {
-	if tx, ok := TxFrom(ctx); ok {
-		return tx
-	}
-	if name := DBName(ctx); name != "" {
-		db, err := DBOf(ctx, name)
-		if err != nil {
-			panic(err)
-		}
-		return db
-	}
-	return Default()
+	return resolve(ctx)
 }
 
 // RunTx 是业务唯一需要的事务入口：已经在事务里就复用外层（不嵌套 savepoint），

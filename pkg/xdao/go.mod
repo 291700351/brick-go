@@ -4,9 +4,11 @@ go 1.27.3
 
 require (
 	github.com/291700351/brick-go/pkg/xerr v0.3.7
+	github.com/291700351/brick-go/pkg/xid v0.3.7
 	github.com/291700351/brick-go/pkg/xresp v0.3.7
 	github.com/glebarez/sqlite v1.11.0
 	github.com/zeromicro/go-zero v1.6.6
+	gopkg.in/yaml.v3 v3.0.1
 	gorm.io/driver/mysql v1.5.7
 	gorm.io/driver/postgres v1.5.9
 	gorm.io/driver/sqlserver v1.5.4
@@ -17,6 +19,7 @@ require (
 replace (
 	github.com/291700351/brick-go/pkg/xctx => ../xctx
 	github.com/291700351/brick-go/pkg/xerr => ../xerr
+	github.com/291700351/brick-go/pkg/xid => ../xid
 	github.com/291700351/brick-go/pkg/xresp => ../xresp
 )
 
@@ -36,10 +39,12 @@ require (
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
+	github.com/kr/text v0.2.0 // indirect
 	github.com/mattn/go-colorable v0.1.13 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/microsoft/go-mssqldb v1.9.6 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	github.com/rogpeppe/go-internal v1.16.0 // indirect
 	github.com/shopspring/decimal v1.4.0 // indirect
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
 	go.opentelemetry.io/otel v1.19.0 // indirect
@@ -52,7 +57,6 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.37.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
 	gorm.io/datatypes v1.2.4 // indirect
 	gorm.io/hints v1.1.0 // indirect
 	gorm.io/plugin/dbresolver v1.6.2 // indirect
