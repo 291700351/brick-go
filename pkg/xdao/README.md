@@ -362,6 +362,21 @@ cd pkg/xdao && go test -cover ./...
 `ChainDao` 的行为需要 `gorm/gen` 生成的 DO 类型与真实 MySQL，pkg 内造不出这个类型，
 所以由业务服务自己的集成测试覆盖（模板生成的测试骨架带 DSN 占位值自动跳过）。
 
+## 已知依赖风险：gorm 的 `Migrator.CreateView`
+
+CVE-2026-142187（CVSS 6.5，2026-12 披露）影响 **gorm ≤ 1.31.2**：`Migrator.CreateView`
+在 MySQL / MariaDB 上拼接视图定义时，`logger.ExplainSQL` 直接内联绑定值、不转义反斜杠，
+攻击者传入 `\'` 这类值就能提前闭合字符串，改写视图定义（例如把 `password` 列暴露出去）。
+
+- 触发面很窄：只有调用 `db.Migrator().CreateView(name, gorm.ViewOption{...})`
+  并且把**外部输入**当作 SubQuery 的绑定值才会中招。
+- 本包不调用 `CreateView`（`AutoMigrate` 不走这条路径），所以 brick 自己不受影响；
+  `govulncheck` 也扫不出来（它的可达性分析到不了这条路径）。
+- 业务里如果确实要运行时建视图：视图名与定义都走白名单，别把请求参数塞进 SubQuery；
+  临时绕法是用 `db.Exec("CREATE VIEW ...")` 自己拼，值必须走参数化或严格转义。
+- gorm 目前最新仍是 1.31.2，等 1.31.3+ 修完再升级；升级前在 Mend / Qodana 里标
+  "不可达，待上游修复" 即可，别当成误报直接忽略。
+
 ## 事务：`RunTx`
 
 ```go
