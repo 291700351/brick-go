@@ -4,7 +4,7 @@
 **服务端只返回 `xerr`，客户端拿到的还是 `xerr`**，业务码全程不丢。
 
 ```bash
-go get github.com/291700351/brick-go/pkg/xrpc@v0.3.12
+go get github.com/291700351/brick-go/pkg/xrpc@v0.3.13
 ```
 
 ## 用法
