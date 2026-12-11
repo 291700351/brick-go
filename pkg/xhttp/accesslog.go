@@ -120,7 +120,7 @@ func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 
 func clientIP(r *http.Request) string {
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if first := strings.Split(xff, ",")[0]; first != "" {
+		if first, _, _ := strings.Cut(xff, ","); first != "" {
 			return strings.TrimSpace(first)
 		}
 	}

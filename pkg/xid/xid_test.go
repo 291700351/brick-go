@@ -17,7 +17,7 @@ func TestNextUniqueAndMonotonic(t *testing.T) {
 	ids := make([]ID, n)
 	var wg sync.WaitGroup
 	wg.Add(4)
-	for w := 0; w < 4; w++ {
+	for w := range 4 {
 		go func(w int) {
 			defer wg.Done()
 			for i := w; i < n; i += 4 {
@@ -42,7 +42,7 @@ func TestNextUniqueAndMonotonic(t *testing.T) {
 func TestNextStrictlyIncreasing(t *testing.T) {
 	g, _ := New(1)
 	prev := g.Next()
-	for i := 0; i < 5000; i++ {
+	for i := range 5000 {
 		cur := g.Next()
 		if cur <= prev {
 			t.Fatalf("not increasing at %d: %s -> %s", i, prev, cur)
@@ -78,7 +78,7 @@ func TestClockBackwards(t *testing.T) {
 	g.mu.Unlock()
 
 	prev := ID((g.last-Epoch)<<timeShift | 100)
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		cur := g.Next()
 		if cur <= prev {
 			t.Fatalf("backwards: %s -> %s", prev, cur)

@@ -199,13 +199,13 @@ func importBlock(metas []modelMeta, fixed ...string) string {
 	b.WriteString(" \"context\"\n\n")
 	for _, s := range specs {
 		if s.Alias == "" {
-			fmt.Fprintf(&b, "\t%q\n", s.Path)
+			_, _ = fmt.Fprintf(&b, "\t%q\n", s.Path)
 			continue
 		}
-		fmt.Fprintf(&b, "\t%s %q\n", s.Alias, s.Path)
+		_, _ = fmt.Fprintf(&b, "\t%s %q\n", s.Alias, s.Path)
 	}
 	for _, f := range fixed {
-		fmt.Fprintf(&b, "\n\t%q\n", f)
+		_, _ = fmt.Fprintf(&b, "\n\t%q\n", f)
 	}
 	return b.String()
 }
@@ -217,7 +217,7 @@ func collectModels(models []any) ([]modelMeta, error) {
 		if t == nil {
 			continue
 		}
-		if t.Kind() == reflect.Ptr {
+		if t.Kind() == reflect.Pointer {
 			t = t.Elem()
 		}
 		if t.Kind() != reflect.Struct {
@@ -273,7 +273,7 @@ type pkField struct {
 // 优先级：gorm:"primaryKey" 标签 > 名字等于 id（忽略大小写）> 嵌入结构里的主键。
 // Auto 由 tag 里的 autoIncrement:false 判定，用来决定 Create 是否补雪花号。
 func findPK(t reflect.Type) (pkField, bool) {
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	if t.Kind() != reflect.Struct {
@@ -282,8 +282,8 @@ func findPK(t reflect.Type) (pkField, bool) {
 
 	var tagged []pkField
 	var byName *pkField
-	for i := 0; i < t.NumField(); i++ {
-		f := t.Field(i)
+
+	for f := range t.Fields() {
 		if f.Anonymous || !isPKType(f.Type) {
 			continue
 		}
@@ -307,8 +307,7 @@ func findPK(t reflect.Type) (pkField, bool) {
 	}
 
 	// 兜底：去嵌入结构（BaseModel / SnowflakeModel）里找
-	for i := 0; i < t.NumField(); i++ {
-		f := t.Field(i)
+	for f := range t.Fields() {
 		if !f.Anonymous {
 			continue
 		}
@@ -329,9 +328,9 @@ func modulePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, line := range strings.Split(string(b), "\n") {
-		if strings.HasPrefix(line, "module ") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "module ")), nil
+	for line := range strings.SplitSeq(string(b), "\n") {
+		if after, ok := strings.CutPrefix(line, "module "); ok {
+			return strings.TrimSpace(after), nil
 		}
 	}
 	return "", errors.New("go.mod 里没找到 module 声明")

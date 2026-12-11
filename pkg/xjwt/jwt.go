@@ -54,15 +54,13 @@ func (m *Manager) Generate(userId int64, role string) (string, error) {
 
 	now := time.Now()
 	claims := Claims{
-		UserID: userId,
-		Role:   role,
-		RegisteredClaims: gojwt.RegisteredClaims{
-			Issuer:    m.issuer,
-			Subject:   fmt.Sprintf("%d", userId),
-			IssuedAt:  gojwt.NewNumericDate(now),
-			NotBefore: gojwt.NewNumericDate(now.Add(-time.Minute)),
-			ExpiresAt: gojwt.NewNumericDate(now.Add(m.expire)),
-		},
+		UserID:    userId,
+		Role:      role,
+		Issuer:    m.issuer,
+		Subject:   fmt.Sprintf("%d", userId),
+		IssuedAt:  gojwt.NewNumericDate(now),
+		NotBefore: gojwt.NewNumericDate(now.Add(-time.Minute)),
+		ExpiresAt: gojwt.NewNumericDate(now.Add(m.expire)),
 	}
 	token, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, claims).SignedString(m.secret)
 	if err != nil {

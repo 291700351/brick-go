@@ -35,7 +35,7 @@ func register(r rule) {
 	old := regPath.Load()
 	next := make([]rule, 0, 1)
 	if old != nil {
-		next = append(next, (*old)...)
+		next = append(next, *old...)
 	}
 	next = append(next, r)
 	regPath.Store(&next)

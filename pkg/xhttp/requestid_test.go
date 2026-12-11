@@ -55,7 +55,7 @@ func TestRequestId_GenerateWhenMissing(t *testing.T) {
 func TestNewID_Unique(t *testing.T) {
 	const n = 100
 	set := make(map[string]struct{}, n)
-	for i := 0; i < n; i++ {
+	for range n {
 		id := NewID()
 		if _, ok := set[id]; ok {
 			t.Fatalf("NewID 出现重复: %q", id)

@@ -136,7 +136,7 @@ func quoteAll(in []string) []string {
 	return out
 }
 
-// shellInitHint 在 usage 末尾提示怎么装补全。
+// shellInitHint 在 usage 末尾提示怎么补全。
 func shellInitHint() string {
 	return `shell 补全:
   bash:  source <(brick completion bash)          # 或写进 ~/.bashrc

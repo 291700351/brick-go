@@ -28,8 +28,7 @@ func ToStatus(err error) error {
 	if s, ok := status.FromError(err); ok && s.Code() != codes.Unknown {
 		return err
 	}
-	var xe *xerr.Error
-	if errors.As(err, &xe) {
+	if xe, ok := errors.AsType[*xerr.Error](err); ok {
 		return status.Error(grpcCodeOf(xe.Code), fmt.Sprintf("[%d] %s", xe.Code, xe.Msg))
 	}
 	switch {

@@ -47,6 +47,7 @@ func TestExtractTarGz(t *testing.T) {
 		"Makefile/":           "",
 		"Makefile/Makefile":   "all:\n",
 		"files/apis/user.api": "syntax = \"v1\"\n",
+		"..hidden.txt":        "valid filename\n",
 	})
 	dst := t.TempDir()
 	if err := extractTarGz(data, dst); err != nil {
@@ -59,12 +60,35 @@ func TestExtractTarGz(t *testing.T) {
 	if string(b) != "syntax = \"v1\"\n" {
 		t.Fatalf("内容不对: %q", b)
 	}
+	b, err = os.ReadFile(filepath.Join(dst, "..hidden.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != "valid filename\n" {
+		t.Fatalf("合法的 .. 前缀文件名内容不对: %q", b)
+	}
 }
 
 func TestExtractTarGz_RejectsEscape(t *testing.T) {
 	data := tarGz(t, map[string]string{"../evil.txt": "boom"})
 	if err := extractTarGz(data, t.TempDir()); err == nil {
 		t.Fatal("路径穿越应该被拒绝")
+	}
+}
+
+func TestExtractTarGz_RejectsSymlinkEscape(t *testing.T) {
+	dst := t.TempDir()
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dst, "link")); err != nil {
+		t.Skipf("创建符号链接失败: %v", err)
+	}
+
+	data := tarGz(t, map[string]string{"link/escaped.txt": "outside"})
+	if err := extractTarGz(data, dst); err == nil {
+		t.Fatal("不应跟随目标目录中的符号链接写出目标目录")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "escaped.txt")); !os.IsNotExist(err) {
+		t.Fatalf("目标目录外出现文件，stat error=%v", err)
 	}
 }
 

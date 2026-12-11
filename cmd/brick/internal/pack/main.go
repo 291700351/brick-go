@@ -15,6 +15,7 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -48,9 +49,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("建临时文件: %v", err)
 	}
-	defer os.Remove(tmp.Name())
+	defer func(name string) {
+		err := os.Remove(name)
+		if err != nil {
+			log.Printf("删除临时文件 %s: %v", name, err)
+		}
+	}(tmp.Name())
 
-	if err := writeTarGz(tmp, root, entries); err != nil {
+	if err := writeTarGz(tmp, entries); err != nil {
 		log.Fatalf("打包: %v", err)
 	}
 	if err := tmp.Close(); err != nil {
@@ -160,7 +166,7 @@ func validate(entries []entry) error {
 	return nil
 }
 
-func writeTarGz(dst io.Writer, root string, entries []entry) error {
+func writeTarGz(dst io.Writer, entries []entry) error {
 	gz := gzip.NewWriter(dst)
 	tw := tar.NewWriter(gz)
 
@@ -227,21 +233,29 @@ func isFile(p string) bool {
 	return err == nil && !st.IsDir()
 }
 
-func copyFile(src, dst string) error {
+func copyFile(src, dst string) (retErr error) {
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return fmt.Errorf("打开源文件 %s: %w", src, err)
 	}
-	defer in.Close()
+	defer func() {
+		if err := in.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("关闭源文件 %s: %w", src, err))
+		}
+	}()
 	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
-		return err
+		return fmt.Errorf("打开目标文件 %s: %w", dst, err)
 	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
+	_, copyErr := io.Copy(out, in)
+	closeErr := out.Close()
+	if copyErr != nil {
+		copyErr = fmt.Errorf("复制到 %s: %w", dst, copyErr)
 	}
-	return out.Close()
+	if closeErr != nil {
+		closeErr = fmt.Errorf("关闭目标文件 %s: %w", dst, closeErr)
+	}
+	return errors.Join(copyErr, closeErr)
 }
 
 func flagValue(name, def string) string {
@@ -249,8 +263,8 @@ func flagValue(name, def string) string {
 		if a == name && i+2 < len(os.Args) {
 			return os.Args[i+2]
 		}
-		if strings.HasPrefix(a, name+"=") {
-			return strings.TrimPrefix(a, name+"=")
+		if after, ok := strings.CutPrefix(a, name+"="); ok {
+			return after
 		}
 	}
 	return def

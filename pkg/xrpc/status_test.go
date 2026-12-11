@@ -27,7 +27,8 @@ func TestStatusRoundTrip(t *testing.T) {
 	for _, in := range cases {
 		st := ToStatus(in)
 		got := FromStatus(st)
-		xe, ok := got.(*xerr.Error)
+		var xe *xerr.Error
+		ok := errors.As(got, &xe)
 		if !ok {
 			t.Fatalf("%d: 还原失败 %T", in.Code, got)
 		}
@@ -50,7 +51,7 @@ func TestToStatus_UnknownErrorHidesDetail(t *testing.T) {
 
 func TestFromStatus_NonStatusPassThrough(t *testing.T) {
 	err := errors.New("boom")
-	if got := FromStatus(err); got != err {
+	if got := FromStatus(err); !errors.Is(got, err) {
 		t.Fatalf("非 status 错误应原样返回，got %v", got)
 	}
 }

@@ -81,11 +81,9 @@ func TestParse_Empty(t *testing.T) {
 
 func TestParse_RejectsAlgNone(t *testing.T) {
 	raw, err := gojwt.NewWithClaims(gojwt.SigningMethodNone, Claims{
-		UserID: 99,
-		RegisteredClaims: gojwt.RegisteredClaims{
-			Issuer:    "brick",
-			ExpiresAt: gojwt.NewNumericDate(time.Now().Add(time.Hour)),
-		},
+		UserID:    99,
+		Issuer:    "brick",
+		ExpiresAt: gojwt.NewNumericDate(time.Now().Add(time.Hour)),
 	}).SignedString(gojwt.UnsafeAllowNoneSignatureType)
 	if err != nil {
 		t.Fatalf("构造 none token: %v", err)
@@ -162,11 +160,9 @@ func TestEmptySecretRejected(t *testing.T) {
 
 	// 拿空密钥伪造一个 token：没配 secret 的服务必须拒绝，不能"签名对上了"就放行。
 	forged, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, Claims{
-		UserID: 1,
-		RegisteredClaims: gojwt.RegisteredClaims{
-			Issuer:    "brick",
-			ExpiresAt: gojwt.NewNumericDate(time.Now().Add(time.Hour)),
-		},
+		UserID:    1,
+		Issuer:    "brick",
+		ExpiresAt: gojwt.NewNumericDate(time.Now().Add(time.Hour)),
 	}).SignedString([]byte(""))
 	if err != nil {
 		t.Fatalf("构造伪造 token: %v", err)

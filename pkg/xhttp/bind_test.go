@@ -13,7 +13,7 @@ type fakeSvc struct{ Prefix string }
 
 type fakeLogic struct{ svc *fakeSvc }
 
-func newFakeLogic(ctx context.Context, svc *fakeSvc) *fakeLogic { return &fakeLogic{svc: svc} }
+func newFakeLogic(_ context.Context, svc *fakeSvc) *fakeLogic { return &fakeLogic{svc: svc} }
 
 func (l *fakeLogic) Do(req *testReq) (*testResp, error) {
 	if req.Name == "" {
@@ -25,6 +25,14 @@ func (l *fakeLogic) Do(req *testReq) (*testResp, error) {
 // 一次性钉住四个变体的泛型推导与 goctl 方法表达式签名
 func TestBindVariants(t *testing.T) {
 	svc := &fakeSvc{Prefix: "hi "}
+
+	t.Run("Bind legacy", func(t *testing.T) {
+		r, w := post(`{"name":"ice"}`)
+		Bind(svc, newFakeLogic, (*fakeLogic).Do)(w, r)
+		if got := decode(t, w); got.Code != xerr.CodeOK {
+			t.Fatalf("code=%d", got.Code)
+		}
+	})
 
 	t.Run("BindJSON ok", func(t *testing.T) {
 		r, w := post(`{"name":"ice"}`)
@@ -42,14 +50,6 @@ func TestBindVariants(t *testing.T) {
 		}
 	})
 
-	t.Run("Bind 忽略返回体", func(t *testing.T) {
-		r, w := post(`{"name":"ice"}`)
-		Bind(svc, newFakeLogic, (*fakeLogic).Do)(w, r)
-		if got := decode(t, w); got.Code != xerr.CodeOK {
-			t.Fatalf("code=%d", got.Code)
-		}
-	})
-
 	t.Run("BindGet", func(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		w := httptest.NewRecorder()
@@ -61,11 +61,12 @@ func TestBindVariants(t *testing.T) {
 		}
 	})
 
-	t.Run("BindEmpty", func(t *testing.T) {
-		r, _ := post(`{}`)
+	t.Run("BindEmpty legacy", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
 		w := httptest.NewRecorder()
-		BindEmpty[fakeSvc, fakeLogic, *testResp](svc, newFakeLogic,
-			func(l *fakeLogic) (*testResp, error) { return l.Do(&testReq{Name: "x"}) })(w, r)
+		BindEmpty(svc, newFakeLogic, func(l *fakeLogic) (*testResp, error) {
+			return l.Do(&testReq{Name: "ice"})
+		})(w, r)
 		if got := decode(t, w); got.Code != xerr.CodeOK {
 			t.Fatalf("code=%d", got.Code)
 		}
@@ -74,7 +75,7 @@ func TestBindVariants(t *testing.T) {
 
 type fakeNoRespLogic struct{ svc *fakeSvc }
 
-func newFakeNoRespLogic(ctx context.Context, svc *fakeSvc) *fakeNoRespLogic {
+func newFakeNoRespLogic(_ context.Context, svc *fakeSvc) *fakeNoRespLogic {
 	return &fakeNoRespLogic{svc: svc}
 }
 

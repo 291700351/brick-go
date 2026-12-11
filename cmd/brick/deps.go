@@ -139,8 +139,8 @@ func depsGoProxy() string {
 	if strings.Contains(gp, mirrorGoproxy) {
 		return gp
 	}
-	if strings.HasSuffix(gp, ",direct") {
-		return strings.TrimSuffix(gp, ",direct") + "," + mirrorGoproxy + ",direct"
+	if before, ok := strings.CutSuffix(gp, ",direct"); ok {
+		return before + "," + mirrorGoproxy + ",direct"
 	}
 	return gp + "," + mirrorGoproxy
 }
@@ -148,7 +148,7 @@ func depsGoProxy() string {
 // parseVersionList 解析 /@v/list 的每行版本号。
 func parseVersionList(s string) []string {
 	var vs []string
-	for _, line := range strings.Split(s, "\n") {
+	for line := range strings.SplitSeq(s, "\n") {
 		v := strings.TrimSpace(line)
 		if v == "" || !strings.HasPrefix(v, "v") {
 			continue
@@ -206,7 +206,7 @@ func semverNums(v string) ([3]int, bool) {
 	if len(parts) < 3 {
 		return n, false
 	}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		x, err := strconv.Atoi(parts[i])
 		if err != nil {
 			return n, false
@@ -217,7 +217,7 @@ func semverNums(v string) ([3]int, bool) {
 }
 
 func lessN(a, b [3]int) bool {
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if a[i] != b[i] {
 			return a[i] < b[i]
 		}
@@ -278,7 +278,7 @@ func ensureRequires(dir string, names []string) error {
 // requiredVersions 粗解析 go.mod 里已有的 require（单行和 require 块都认）。
 func requiredVersions(src string) map[string]string {
 	out := map[string]string{}
-	for _, line := range strings.Split(src, "\n") {
+	for line := range strings.SplitSeq(src, "\n") {
 		f := strings.Fields(strings.TrimSpace(line))
 		if len(f) == 0 {
 			continue
@@ -365,7 +365,7 @@ func scanPkgImports(dir string) []string {
 			if !strings.HasPrefix(path, pkgModulePrefix) {
 				continue
 			}
-			name := strings.Split(strings.TrimPrefix(path, pkgModulePrefix), "/")[0]
+			name, _, _ := strings.Cut(strings.TrimPrefix(path, pkgModulePrefix), "/")
 			if name != "" {
 				seen[name] = true
 			}
@@ -401,7 +401,7 @@ func dropStaleRequires(dir string, names []string, env []string) {
 // getModules 用显式版本 go get 每个 pkg 模块：已有旧版本（例如回退到 v0.1.1）也会被升上去。
 func getModules(dir string, names []string) error {
 	env := append(os.Environ(), "GOWORK=off", "GONOSUMDB="+pkgSumDBPattern, "GOPROXY="+depsGoProxy())
-	// 先把旧的 require 摘掉：历史版本里有 module path 写错的（icelee 前缀），
+	// 先把旧的 require 摘掉：历史版本里有 module path 写错的（IceLee 前缀），
 	// 留着它 go get 任何 pkg 模块都会因为解析依赖图而失败。
 	dropStaleRequires(dir, names, env)
 	var failed []string

@@ -34,7 +34,10 @@ func TestProxyLatest(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		w.Write([]byte("v0.1.1\n" + pkgVersion + "\n"))
+		_, err := w.Write([]byte("v0.1.1\n" + pkgVersion + "\n"))
+		if err != nil {
+			return
+		}
 	}))
 	defer srv.Close()
 	t.Setenv("GOPROXY", srv.URL+",direct")

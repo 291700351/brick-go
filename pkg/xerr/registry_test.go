@@ -78,11 +78,11 @@ func TestMap(t *testing.T) {
 
 	Register(errSentinelUserNotFound, ErrRecordNotFound)
 
-	if got := Map(errSentinelUserNotFound); got != ErrRecordNotFound {
+	if got := Map(errSentinelUserNotFound); !errors.Is(got, ErrRecordNotFound) {
 		t.Fatalf("命中应返回目标错误: %v", got)
 	}
 	plain := errors.New("plain")
-	if got := Map(plain); got != plain {
+	if got := Map(plain); !errors.Is(got, plain) {
 		t.Fatalf("未登记应原样返回: %v", got)
 	}
 	if got := Map(nil); got != nil {

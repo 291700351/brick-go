@@ -60,7 +60,11 @@ all: work-check build vet
 # 逐模块独立构建（GOWORK=off）：pkg/* 之间用 go.mod 的 replace 指向本地，
 # 效果和 workspace 一样，但能顺带查出"go.sum 缺条目""模块不自洽"这类只有发布后才会暴露的问题。
 build:
-	@set -e; for d in $(MODULES); do printf "build %-18s" $$d; ( cd $$d && GOWORK=off go build ./... ) && echo " ok"; done
+	@set -e; for d in $(MODULES); do \
+		printf "build %-18s" $$d; \
+		if ( cd "$$d" && GOWORK=off go build ./... ); then echo " ok"; \
+		else echo " failed"; exit 1; fi; \
+	done
 
 vuln: work-check $(GOVULNCHECK)
 	@set -e; for d in $(MODULES); do printf "vuln  %-18s" $$d; \
@@ -70,10 +74,18 @@ vuln: work-check $(GOVULNCHECK)
 		rm -f /tmp/govuln.$$$$; done
 
 lint: work-check $(STATICCHECK)
-	@set -e; for d in $(MODULES); do printf "lint  %-18s" $$d; ( cd $$d && $(STATICCHECK) ./... ) && echo " ok"; done
+	@set -e; for d in $(MODULES); do \
+		printf "lint  %-18s" $$d; \
+		if ( cd "$$d" && $(STATICCHECK) ./... ); then echo " ok"; \
+		else echo " failed"; exit 1; fi; \
+	done
 
 vet:
-	@set -e; for d in $(MODULES); do printf "vet   %-18s" $$d; ( cd $$d && go vet ./... ) && echo " ok"; done
+	@set -e; for d in $(MODULES); do \
+		printf "vet   %-18s" $$d; \
+		if ( cd "$$d" && go vet ./... ); then echo " ok"; \
+		else echo " failed"; exit 1; fi; \
+	done
 
 fmt:
 	@gofmt -w $$(find . -name '*.go' -not -path './.git/*')
@@ -84,7 +96,10 @@ fmt:
 # govulncheck、release 校验全都会报 "missing go.sum entry"。这是真踩过的坑。
 tidy:
 	@set -e; for d in $(MODULES); do case "$$d" in apps/*) continue;; esac; \
-	printf "tidy  %-18s" $$d; ( cd $$d && GOWORK=off go mod tidy ) && echo " ok"; done
+	printf "tidy  %-18s" $$d; \
+	if ( cd "$$d" && GOWORK=off go mod tidy ); then echo " ok"; \
+	else echo " failed"; exit 1; fi; \
+	done
 
 test:
 	@set -e; for d in $(MODULES); do ( cd $$d && go test ./... ); done

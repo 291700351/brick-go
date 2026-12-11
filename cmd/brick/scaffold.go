@@ -5,10 +5,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	_ "embed"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -26,12 +28,26 @@ func extractScaffold(dst string) error {
 	return extractTarGz(scaffoldGz, dst)
 }
 
-func extractTarGz(data []byte, dst string) error {
+func extractTarGz(data []byte, dst string) (retErr error) {
 	gz, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
 		return fmt.Errorf("读 gzip: %w", err)
 	}
-	defer gz.Close()
+	defer func() {
+		if err := gz.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("关闭 gzip: %w", err))
+		}
+	}()
+
+	root, err := os.OpenRoot(dst)
+	if err != nil {
+		return fmt.Errorf("打开目标目录 %s: %w", dst, err)
+	}
+	defer func() {
+		if err := root.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("关闭目标目录 %s: %w", dst, err))
+		}
+	}()
 
 	tr := tar.NewReader(gz)
 	for {
@@ -43,38 +59,45 @@ func extractTarGz(data []byte, dst string) error {
 			return fmt.Errorf("读 tar: %w", err)
 		}
 
-		name := strings.TrimPrefix(filepath.ToSlash(hdr.Name), "./")
+		name := strings.TrimPrefix(hdr.Name, "./")
+		name = strings.TrimSuffix(name, "/")
 		if name == "" || name == "." {
 			continue
 		}
-		// 防目录穿越：包内路径不能跳出目标目录
-		if strings.Contains(name, "..") || filepath.IsAbs(name) {
+		// fs.ValidPath rejects absolute paths and parent-directory components.
+		localName := filepath.FromSlash(name)
+		if !fs.ValidPath(name) || !filepath.IsLocal(localName) || filepath.VolumeName(localName) != "" {
 			return fmt.Errorf("骨架里有非法路径 %q", hdr.Name)
 		}
-		path := filepath.Join(dst, filepath.FromSlash(name))
 
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(path, 0o755); err != nil {
-				return err
+			if err := root.MkdirAll(name, 0o755); err != nil {
+				return fmt.Errorf("创建骨架目录 %q: %w", name, err)
 			}
 		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				return err
+			if dir := path.Dir(name); dir != "." {
+				if err := root.MkdirAll(dir, 0o755); err != nil {
+					return fmt.Errorf("创建骨架目录 %q: %w", dir, err)
+				}
 			}
 			perm := fs.FileMode(hdr.Mode) & 0o777
 			if perm == 0 {
 				perm = 0o644
 			}
-			f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
+			f, err := root.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
 			if err != nil {
-				return err
+				return fmt.Errorf("创建骨架文件 %q: %w", name, err)
 			}
-			if _, err := io.Copy(f, tr); err != nil {
-				f.Close()
-				return err
+			_, copyErr := io.Copy(f, tr)
+			closeErr := f.Close()
+			if copyErr != nil {
+				copyErr = fmt.Errorf("写入骨架文件 %q: %w", name, copyErr)
 			}
-			if err := f.Close(); err != nil {
+			if closeErr != nil {
+				closeErr = fmt.Errorf("关闭骨架文件 %q: %w", name, closeErr)
+			}
+			if err := errors.Join(copyErr, closeErr); err != nil {
 				return err
 			}
 		default:

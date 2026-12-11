@@ -13,10 +13,10 @@ func TestPageQueryNormalize(t *testing.T) {
 		wantPage int
 		wantSize int
 	}{
-		{name: "negative page and missing size", page: intPtr(-2), wantPage: 1, wantSize: DefaultPageSize},
-		{name: "invalid size", page: intPtr(3), size: intPtr(0), wantPage: 3, wantSize: DefaultPageSize},
-		{name: "size capped", page: intPtr(2), size: intPtr(MaxPageSize + 1), wantPage: 2, wantSize: MaxPageSize},
-		{name: "valid values", page: intPtr(4), size: intPtr(5), wantPage: 4, wantSize: 5},
+		{name: "negative page and missing size", page: new(-2), wantPage: 1, wantSize: DefaultPageSize},
+		{name: "invalid size", page: new(3), size: new(0), wantPage: 3, wantSize: DefaultPageSize},
+		{name: "size capped", page: new(2), size: new(MaxPageSize + 1), wantPage: 2, wantSize: MaxPageSize},
+		{name: "valid values", page: new(4), size: new(5), wantPage: 4, wantSize: 5},
 	}
 
 	for _, tt := range tests {
@@ -30,7 +30,7 @@ func TestPageQueryNormalize(t *testing.T) {
 }
 
 func TestPageQueryNormalizeUnpaged(t *testing.T) {
-	q := PageQuery{Size: intPtr(8)}
+	q := PageQuery{Size: new(8)}
 	if got := q.Normalize(); got.Page != nil || got.Size != q.Size {
 		t.Fatalf("Normalize() must preserve unpaged query, got %+v", got)
 	}
@@ -40,17 +40,15 @@ func TestPageQueryNormalizeUnpaged(t *testing.T) {
 }
 
 func TestPageQueryOffset(t *testing.T) {
-	q := PageQuery{Page: intPtr(3), Size: intPtr(7)}
+	q := PageQuery{Page: new(3), Size: new(7)}
 	if got := q.Offset(); got != 14 {
 		t.Fatalf("Offset() = %d, want 14", got)
 	}
 }
 
 func TestPageQueryOffsetSaturates(t *testing.T) {
-	q := PageQuery{Page: intPtr(math.MaxInt), Size: intPtr(MaxPageSize)}
+	q := PageQuery{Page: new(math.MaxInt), Size: new(MaxPageSize)}
 	if got := q.Offset(); got != math.MaxInt {
 		t.Fatalf("Offset() = %d, want MaxInt", got)
 	}
 }
-
-func intPtr(value int) *int { return &value }

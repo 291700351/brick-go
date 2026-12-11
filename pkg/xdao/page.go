@@ -38,10 +38,7 @@ func (q PageQuery) Normalize() PageQuery {
 		return q
 	}
 
-	page := *q.Page
-	if page < DefaultPage {
-		page = DefaultPage
-	}
+	page := max(*q.Page, DefaultPage)
 
 	size := DefaultPageSize
 	if q.Size != nil && *q.Size > 0 {
@@ -57,12 +54,12 @@ func (q PageQuery) Normalize() PageQuery {
 // Offset returns the normalized zero-based row offset, saturating at max int
 // when the requested page cannot be represented by an int offset.
 func (q PageQuery) Offset() int {
-	q = q.Normalize()
-	if q.Page == nil {
+	q2 := q.Normalize()
+	if q2.Page == nil {
 		return 0
 	}
 
-	page, size := *q.Page, *q.Size
+	page, size := *q2.Page, *q2.Size
 	maxInt := int(^uint(0) >> 1)
 	if page-1 > maxInt/size {
 		return maxInt

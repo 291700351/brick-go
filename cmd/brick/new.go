@@ -72,7 +72,7 @@ func runNew(args []string) error {
 func parseNewArgs(args []string) (newOptions, error) {
 	var opts newOptions
 	var pos []string
-	for i := 0; i < len(args); i++ {
+	for i := range args {
 		switch a := args[i]; a {
 		case "-g", "--git":
 			opts.initGit = true

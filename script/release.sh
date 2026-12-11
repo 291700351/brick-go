@@ -73,7 +73,7 @@ run() {
 # 0. annotated tag 需要提交者身份
 if ! git config user.name >/dev/null 2>&1 || ! git config user.email >/dev/null 2>&1; then
 	echo "没配 git 身份，annotated tag 会失败。先执行：" >&2
-	echo "  git config user.name  \"icelee\"" >&2
+	echo "  git config user.name  \"IceLee\"" >&2
 	echo "  git config user.email \"icelee@users.noreply.github.com\"" >&2
 	exit 1
 fi

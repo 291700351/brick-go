@@ -63,10 +63,18 @@ help:
 all: work-check build vet
 
 build:
-	@set -e; for d in $(MODULES); do printf "build %-24s" $$d; ( cd $$d && go build ./... ) && echo " ok"; done
+	@set -e; for d in $(MODULES); do \
+		printf "build %-24s" $$d; \
+		if ( cd "$$d" && go build ./... ); then echo " ok"; \
+		else echo " failed"; exit 1; fi; \
+	done
 
 vet:
-	@set -e; for d in $(MODULES); do printf "vet   %-24s" $$d; ( cd $$d && go vet ./... ) && echo " ok"; done
+	@set -e; for d in $(MODULES); do \
+		printf "vet   %-24s" $$d; \
+		if ( cd "$$d" && go vet ./... ); then echo " ok"; \
+		else echo " failed"; exit 1; fi; \
+	done
 
 vuln: work-check $(GOVULNCHECK)
 	@set -e; for d in $(MODULES); do printf "vuln  %-18s" $$d; \
@@ -76,14 +84,22 @@ vuln: work-check $(GOVULNCHECK)
 		rm -f /tmp/govuln.$$$$; done
 
 lint: work-check $(STATICCHECK)
-	@set -e; for d in $(MODULES); do printf "lint  %-18s" $$d; ( cd $$d && $(STATICCHECK) ./... ) && echo " ok"; done
+	@set -e; for d in $(MODULES); do \
+		printf "lint  %-18s" $$d; \
+		if ( cd "$$d" && $(STATICCHECK) ./... ); then echo " ok"; \
+		else echo " failed"; exit 1; fi; \
+	done
 
 fmt:
 	@gofmt -w $$(find . -name '*.go' -not -path './.git/*')
 	@echo "gofmt done"
 
 tidy:
-	@set -e; for d in $(MODULES); do printf "tidy  %-24s" $$d; ( cd $$d && GOWORK=off go mod tidy ) && echo " ok"; done
+	@set -e; for d in $(MODULES); do \
+		printf "tidy  %-24s" $$d; \
+		if ( cd "$$d" && GOWORK=off go mod tidy ); then echo " ok"; \
+		else echo " failed"; exit 1; fi; \
+	done
 
 test:
 	@set -e; for d in $(MODULES); do ( cd $$d && go test ./... ); done

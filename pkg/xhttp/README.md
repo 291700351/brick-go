@@ -44,7 +44,7 @@ func LoginHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 
 **无响应体的接口用 `BindNoResp` / `BindEmptyNoResp`**：goctl 对没写 `returns` 的接口生成的是
 `func (l *X) M(req *types.Req) error`，和 `Bind` 要求的 `(Resp, error)` 对不上，直接编译失败。
-`Bind` / `BindEmpty` 保留下来只兼容"logic 有返回值但接口忽略"的老代码。
+`Bind` / `BindEmpty` 已弃用但仍保留以兼容"logic 有返回值但接口忽略"的旧代码；新接口请使用表中与 logic 签名匹配的函数。
 
 行为统一在 `Handle*` 里，`Bind*` 只是它的薄包装：
 

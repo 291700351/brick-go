@@ -49,7 +49,7 @@ db := xdao.MustNew(xdao.Config{
 
 ### 雪花主键
 
-内嵌 `xdao.SnowflakeModel` 的模型，`Create` / `CreateInBatches` 会自动补号：回调在
+内嵌 `xdao.SnowflakeModel` 的模型，`Create` / `CreateInBatches` 会自动补全：回调在
 `gorm:create` 之前跑，`Id` 为 0 才补，调用方自己指定了主键就不覆盖。业务代码不用再手写
 `xid.NextInt64()`（手写也不会错，只是重复）。补号实现见 `snowflake.go`，用接口断言识别模型，
 普通 `Model`（自增主键）完全不受影响。

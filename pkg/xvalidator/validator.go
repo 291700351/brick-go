@@ -20,7 +20,7 @@ var validate = validator.New()
 func init() {
 	// 报错里用 json 字段名（phone / name），而不是 Go 字段名（Phone / Name）
 	validate.RegisterTagNameFunc(func(field reflect.StructField) string {
-		name := strings.SplitN(field.Tag.Get("json"), ",", 2)[0]
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		if name == "" || name == "-" {
 			return field.Name
 		}
