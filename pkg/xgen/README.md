@@ -30,7 +30,7 @@ func main() { xgen.MustRun([]any{&model.Order{}, &model.User{}}) }
 
 ```bash
 cd user-api      # 必须在模块根，生成物落到 ./internal 下
-go get github.com/291700351/brick-go/pkg/xgen@v0.3.11
+go get github.com/291700351/brick-go/pkg/xgen@v0.3.12
 go run gen.go
 ```
 
