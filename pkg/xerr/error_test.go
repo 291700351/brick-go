@@ -2,6 +2,7 @@ package xerr
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -90,6 +91,18 @@ func TestCode(t *testing.T) {
 	}
 	if got := Code(errors.New("x")); got != CodeInternal {
 		t.Fatalf("未知错误应为 %d，实际 %d", CodeInternal, got)
+	}
+}
+
+func TestIsCode(t *testing.T) {
+	if !IsCode(nil, CodeOK) {
+		t.Fatal("nil 应匹配成功码")
+	}
+	if !IsCode(fmt.Errorf("wrapped: %w", ErrUnauthorized), CodeUnauthorized) {
+		t.Fatal("包装后的错误应匹配业务码")
+	}
+	if IsCode(errors.New("unknown"), CodeUnauthorized) {
+		t.Fatal("不同业务码不应匹配")
 	}
 }
 

@@ -65,7 +65,15 @@ p.Page, p.Size, p.Total, p.Pages, p.List, p.HasMore
 
 - `list == nil` 序列化成 `[]`，前端不用判空。
 - `size <= 0` 视为"不分页/查全部"：`pages = 0`、`hasMore = false`。
-- `pages = ceil(total/size)`；`hasMore = page*size < total`。
+- `pages = ceil(total/size)`；计算避免大数相加或相乘溢出。
+
+需要将数据库模型转换成响应 DTO 时，`MapPage` 映射列表并保留分页元数据：
+
+```go
+response := xresp.MapPage(page, func(item *model.User) UserDTO {
+    return toUserDTO(item)
+})
+```
 
 `Page` 是协议的一部分，所以放在 xresp 而不是 xdao——查库层只负责算这些数字（`xdao.ChainDao.Page`）。
 

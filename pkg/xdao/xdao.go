@@ -42,9 +42,9 @@ type Config struct {
 
 	// Dsn 连接串，格式随 Driver 变化：
 	//   mysql     root:pass@tcp(127.0.0.1:3306)/app?charset=utf8mb4&parseTime=True&loc=Local
-	//   postgres  host=127.0.0.1 user=postgres password=pass dbname=app port=5432 sslmode=disable
-	//   sqlite    /var/data/app.db 或 :memory:（内存库，进程退出即丢）
-	//   sqlserver sqlserver://sa:pass@127.0.0.1:1433?database=app
+	//   postgres :  host=127.0.0.1 user=postgres password=pass dbname=app port=5432 sslmode=disable
+	//   SQLite    /var/data/app.db 或 :memory:（内存库，进程退出即丢）
+	//   SQLserver: sqlserver://sa:pass@127.0.0.1:1433?database=app
 	Dsn string `json:",optional" yaml:"dsn"`
 
 	MaxOpenConns    int           `json:",default=100" yaml:"max_open_conns"`

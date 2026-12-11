@@ -51,6 +51,9 @@ func Var(value any, tag string) error {
 
 // Translate 把校验错误转成业务错误；非校验错误按参数错误兜底。
 func Translate(err error) error {
+	if err == nil {
+		return nil
+	}
 	var validationErrs validator.ValidationErrors
 	if !errors.As(err, &validationErrs) || len(validationErrs) == 0 {
 		return xerr.WithCause(xerr.ErrParamInvalid, err)

@@ -88,6 +88,12 @@ func TestTranslate_NonValidationError(t *testing.T) {
 	}
 }
 
+func TestTranslate_Nil(t *testing.T) {
+	if err := Translate(nil); err != nil {
+		t.Fatalf("Translate(nil) = %v, want nil", err)
+	}
+}
+
 func TestStruct_Nil(t *testing.T) {
 	if err := Struct(nil); xerr.Code(err) != xerr.CodeParamInvalid {
 		t.Fatalf("nil 应兜底 10001，实际 %d", xerr.Code(err))

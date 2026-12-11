@@ -35,7 +35,7 @@ if err := xvalidator.Var(req.Size, "gte=1,lte=100"); err != nil {
 - 字段名用 **json tag**（`phone`），不是 `LoginReq.Phone`，报错文案直接对得上前端字段。
   `json:"-"` 或没写 tag 时退回 Go 字段名。
 - 只返回**第一条**错误，前端一次改一个，不至于糊一屏。
-- 非校验错误（`Struct(nil)`、传了不支持的入参）统一兜底成 `10001`，并保留 cause 便于排查。
+- 非校验错误（`Struct(nil)`、传了不支持的入参）统一兜底成 `10001`，并保留 cause 便于排查；`Translate(nil)` 保持 nil。
 
 ## 内置文案
 

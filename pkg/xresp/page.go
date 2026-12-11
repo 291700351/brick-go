@@ -16,11 +16,8 @@ func NewPage[T any](page, size int, total int64, list []T) Page[T] {
 		list = make([]T, 0)
 	}
 	var pages int64
-	if size <= 0 {
-		pages = 0
-	} else {
-		// 向上取整 (total + size -1) / size
-		pages = (total + int64(size) - 1) / int64(size)
+	if size > 0 && total > 0 {
+		pages = 1 + (total-1)/int64(size)
 	}
 	return Page[T]{
 		Page:  page,
@@ -28,7 +25,25 @@ func NewPage[T any](page, size int, total int64, list []T) Page[T] {
 		Pages: pages,
 		Total: total,
 		List:  list,
-		// size<=0 表示不分页/查全部，此时没有"下一页"可言
-		HasMore: size > 0 && int64(page*size) < total,
+		// Avoid multiplying page*size: either operand may be near its integer limit.
+		HasMore: size > 0 && page > 0 && total > 0 &&
+			int64(page) <= (total-1)/int64(size),
+	}
+}
+
+// MapPage transforms each item while preserving pagination metadata.
+// mapFn must not be nil.
+func MapPage[T, U any](page Page[T], mapFn func(T) U) Page[U] {
+	list := make([]U, len(page.List))
+	for i, item := range page.List {
+		list[i] = mapFn(item)
+	}
+	return Page[U]{
+		Page:    page.Page,
+		Size:    page.Size,
+		Total:   page.Total,
+		Pages:   page.Pages,
+		List:    list,
+		HasMore: page.HasMore,
 	}
 }

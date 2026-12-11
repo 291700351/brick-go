@@ -23,11 +23,15 @@ Go module（`github.com/291700351/brick-go/pkg/...`），各服务在自己的 `
 
 ```bash
 mkdir -p apps/user/api && cd apps/user/api
-go mod init userapi
+go mod init {{MODULE}}/apps/user/api
+
+cd ../../..
+go work use ./apps/user/api      # 先登记，保证 goctl 读取到正确的 module path
+cd apps/user/api
+
 goctl api go --api ../../../apis/user/v1/user.api --dir . --home ../../../template --test
 
-cd ~/Projects/{{NAME}}
-go work use ./apps/user/api
+cd ../../..
 brick deps apps/user/api        # 钉住 pkg 版本 + tidy
 vi apps/user/api/internal/model/user.go
 vi apps/user/api/internal/repo/user_repo.go    # 手写 repo（见下节）
@@ -43,7 +47,12 @@ pb 与 client 留在 rpc 模块内，消费方 import `<module>/pb`。
 
 ```bash
 mkdir -p apps/user/rpc && cd apps/user/rpc
-go mod init userrpc
+go mod init {{MODULE}}/apps/user/rpc
+
+cd ../../..
+go work use ./apps/user/rpc
+cd apps/user/rpc
+
 cp ../../../apis/user/v1/user.proto ./user.proto     # goctl 只认模块内的 proto
 goctl rpc protoc user.proto \
   --go_out=./pb --go_opt=paths=source_relative \
@@ -51,12 +60,11 @@ goctl rpc protoc user.proto \
   --zrpc_out=. --home ../../../template
 rm user.proto
 
-cd ~/Projects/{{NAME}}
-go work use ./apps/user/rpc
+cd ../../..
 brick deps apps/user/rpc
 ```
 
-proto 里 `option go_package = "<rpc module>/pb"`（如 `userrpc/pb`），`package <域>.v1`。
+proto 里 `option go_package = "<rpc module>/pb"`（如 `{{MODULE}}/apps/user/rpc/pb`），`package <域>.v1`。
 rpc 模板已对齐 api：`main` 挂 `xrpc.UnaryServerInterceptor()`（xerr → gRPC status、panic 兜底、
 requestId 进 ctx），`internal/svc` 只放配置——DB 用 `xdao.Init` 登记成懒连接，
 `Dsn` 留空就不连库，只做转发的服务不用配库。

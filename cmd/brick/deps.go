@@ -85,9 +85,11 @@ func versionsFrom(mod string, proxies []string) []string {
 		if err != nil {
 			continue
 		}
-		b, rerr := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		resp.Body.Close()
-		if rerr != nil || resp.StatusCode != http.StatusOK {
+		b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		if err := resp.Body.Close(); err != nil {
+			continue
+		}
+		if err != nil || resp.StatusCode != http.StatusOK {
 			continue
 		}
 		if vs := parseVersionList(string(b)); len(vs) > 0 {
@@ -258,7 +260,10 @@ func ensureRequires(dir string, names []string) error {
 	sb.WriteString(s)
 	sb.WriteString("\n\nrequire (\n")
 	for _, mod := range missing {
-		fmt.Fprintf(&sb, "\t%s %s\n", mod, added[mod])
+		_, err := fmt.Fprintf(&sb, "\t%s %s\n", mod, added[mod])
+		if err != nil {
+			return err
+		}
 	}
 	sb.WriteString(")\n")
 	if err := os.WriteFile(gm, []byte(sb.String()), 0o644); err != nil {

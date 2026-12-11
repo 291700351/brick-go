@@ -5,7 +5,7 @@
 //
 // 只打两类东西：
 //
-//	cmd/brick/skeleton/**  ->  项目骨架（Makefile、.gitignore、go.work、示例 api、new-api.sh）
+//	cmd/brick/skeleton/**  ->  项目骨架（Makefile、.gitignore、go.work、示例 API）
 //	template/**            ->  goctl 模板（api / model / ...）
 //
 // 基础库 pkg/* 故意**不打进去**：它们是已发布的 Go module，新项目通过 go.mod 依赖，
@@ -127,9 +127,13 @@ func validate(entries []entry) error {
 		"Makefile",
 		".gitignore",
 		"go.work",
+		"README.md",
+		"apis/README.md",
 		"template/api/context.tpl",
 		"template/api/handler.tpl",
+		"template/api/integration_test.tpl",
 		"template/api/main.tpl",
+		"template/rpc/main.tpl",
 		"template/model",
 	}
 	have := make(map[string]bool, len(entries))

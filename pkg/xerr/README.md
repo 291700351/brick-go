@@ -71,6 +71,7 @@ errors.Unwrap(e) == err                          // true
 ```go
 xerr.Cause(err)   // 任意 error → *xerr.Error；已是 *Error 原样返回；其它归为 ErrInternal(500) 并保留 cause
 xerr.Code(err)    // 取业务码；nil → 0；未知 → 50000
+xerr.IsCode(err, xerr.CodeNotFound) // 直接判断归一后的业务码
 errors.Is(err, xerr.ErrUnauthorized)   // 按业务码匹配，跨层包装后仍成立
 ```
 

@@ -324,20 +324,11 @@ func (r *ChainDao[T, D]) Page(page, size *int) (xresp.Page[*T], error) {
 		}, nil
 	}
 
-	p := *page
-	if p < DefaultPage {
-		p = DefaultPage
-	}
-	sz := DefaultPageSize
-	if size != nil && *size > 0 {
-		sz = *size
-	}
-	if sz > MaxPageSize {
-		sz = MaxPageSize
-	}
+	query := (PageQuery{Page: page, Size: size}).Normalize()
+	p, sz := *query.Page, *query.Size
 
 	start := time.Now()
-	list, total, err := r.do.FindByPage((p-1)*sz, sz)
+	list, total, err := r.do.FindByPage(query.Offset(), sz)
 	if err != nil {
 		err = TranslateGormErr(err)
 		r.trace("page", start, 0, err)

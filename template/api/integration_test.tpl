@@ -1,8 +1,7 @@
 // Code scaffolded by goctl. Safe to edit.
 // goctl {{.version}}
 //
-// 集成测试：起真服务（真端口、真 svc、真 DB），断言框架层也被 xresp 归一化。
-// 未配置 DB.Dsn 时跳过：起服务后 repo 会走 xdao.DB(ctx)，那时才连库。
+// 集成测试：起真服务（真端口、真 svc），断言框架层错误和 requestId 都被统一处理。
 
 package main
 
@@ -11,7 +10,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -23,23 +21,30 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/rest"
+	"github.com/zeromicro/go-zero/rest/httpx"
+
+	"github.com/291700351/brick-go/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xhttp"
+	"github.com/291700351/brick-go/pkg/xresp"
 )
 
 func TestServerIntegration(t *testing.T) {
 	var c config.Config
 	conf.MustLoad("etc/{{.serviceName}}.yaml", &c)
 
-	// 脚手架里的 Dsn 是占位值，真连库会 panic，先跳过
-	if c.DB.Dsn == "" || strings.Contains(c.DB.Dsn, "CHANGE_ME") {
-		t.Skip("未配置真实 DB.Dsn，跳过集成测试：repo 首次查询时会连库")
-	}
-
 	// 先借一个空闲端口再还回去，避免和本地已起的服务撞车
 	c.Host = "127.0.0.1"
 	c.Port = freePort(t)
+	c.JwtAuth.AccessSecret = "integration-test-secret"
 
-	server := rest.MustNewServer(c.RestConf)
+	server := rest.MustNewServer(c.RestConf,
+		rest.WithNotFoundHandler(xhttp.RequestId()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			xresp.Fail(w, r, xerr.WithStatus(xerr.CodeNotFound, http.StatusNotFound, "接口不存在"))
+		}))),
+	)
 	handler.RegisterHandlers(server, svc.NewServiceContext(c))
+	server.Use(xhttp.RequestId())
+	httpx.SetErrorHandlerCtx(xresp.ErrorHandlerCtx)
 	go server.Start()
 	defer server.Stop()
 
@@ -53,11 +58,13 @@ func TestServerIntegration(t *testing.T) {
 
 		require.Equal(t, http.StatusNotFound, resp.StatusCode)
 		assert.Equal(t, "application/json; charset=utf-8", resp.Header.Get("Content-Type"))
+		assert.NotEmpty(t, resp.Header.Get(xresp.HeaderRequestId))
 
 		body, err := io.ReadAll(resp.Body)
 		require.NoError(t, err)
 		assert.Contains(t, string(body), `"code":30001`)
 		assert.Contains(t, string(body), `"msg"`)
+		assert.Contains(t, string(body), `"requestId"`)
 	})
 }
 

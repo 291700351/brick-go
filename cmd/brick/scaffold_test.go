@@ -80,14 +80,31 @@ func TestScaffold_HasSkeletonOnly(t *testing.T) {
 		".gitignore",
 		"go.work",
 		"README.md",
+		"apis/README.md",
 		"template/api/handler.tpl",
 		"template/api/context.tpl",
+		"template/api/integration_test.tpl",
 		"template/api/main.tpl",
+		"template/rpc/main.tpl",
 		"template/model",
 	}
 	for _, p := range want {
 		if _, err := os.Stat(filepath.Join(dst, filepath.FromSlash(p))); err != nil {
 			t.Errorf("骨架缺 %s: %v", p, err)
+		}
+	}
+	for path, marker := range map[string]string{
+		"README.md":                         "{{MODULE}}/apps/user/api",
+		"template/api/main.tpl":             "xhttp.RequestId()",
+		"template/api/integration_test.tpl": "xresp.HeaderRequestId",
+	} {
+		b, err := os.ReadFile(filepath.Join(dst, filepath.FromSlash(path)))
+		if err != nil {
+			t.Errorf("读取骨架文件 %s: %v", path, err)
+			continue
+		}
+		if !strings.Contains(string(b), marker) {
+			t.Errorf("骨架文件 %s 缺少 %q（可能未重新打包）", path, marker)
 		}
 	}
 

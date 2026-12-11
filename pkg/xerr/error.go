@@ -110,3 +110,8 @@ func Code(err error) int {
 	}
 	return e.Code
 }
+
+// IsCode reports whether err resolves to the given business code.
+func IsCode(err error, code int) bool {
+	return Code(err) == code
+}

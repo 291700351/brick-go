@@ -55,7 +55,7 @@ brick new ~/Projects/myapp github.com/you/myapp
 
 ```
 myapp/
-├── Makefile              build / vet / test / tidy / gen
+├── Makefile              build / vet / test / tidy
 ├── go.work               工作区，新建服务后 go work use 登记进来
 ├── apis/                 .api / .proto 放这里（位置自由，goctl 直接读）
 └── template/             goctl 模板
@@ -79,7 +79,7 @@ GOPROXY=https://goproxy.cn GOSUMDB=off go install github.com/291700351/brick-go/
 | `brick new` 参数 / 选项 | 说明 |
 | --- | --- |
 | `<目标目录>` | 必须不存在、为空，或显式加 `--force`；绝不默认覆盖已有项目 |
-| `<module 前缀>` | 本项目的 Go module 前缀，写进服务 `go.mod`、README 与示例 |
+| `<module 前缀>` | 本项目的 Go module 前缀，写入 README，并用于服务模块路径示例 |
 | `-g, --git` | 顺手 `git init` + 首次提交 |
 | `-f, --force` | 目标目录非空也写入（会覆盖同名文件） |
 
@@ -94,7 +94,11 @@ query/dao/repo 也一并由 goctl 的 `model` 模板产出，repo 再按需手�
 ```bash
 cd ~/Projects/myapp
 mkdir -p apps/user/api && cd apps/user/api
-go mod init userapi
+go mod init github.com/you/myapp/apps/user/api
+
+cd ../../..
+go work use ./apps/user/api      # 先登记，goctl 才能从 go.mod 取到正确的 module path
+cd apps/user/api
 
 goctl api go \
   --api ../../../apis/user/v1/user.api \
@@ -102,7 +106,6 @@ goctl api go \
   --test          # 可选：连带 handler/logic 测试
 
 cd ~/Projects/myapp
-go work use ./apps/user/api
 brick deps apps/user/api      # 钉 pkg 版本 + tidy（内部 GOWORK=off，tidy 不认 workspace）
 ```
 
@@ -111,7 +114,11 @@ brick deps apps/user/api      # 钉 pkg 版本 + tidy（内部 GOWORK=off，tidy
 ```bash
 cd ~/Projects/myapp
 mkdir -p apps/user/rpc && cd apps/user/rpc
-go mod init userrpc
+go mod init github.com/you/myapp/apps/user/rpc
+
+cd ../../..
+go work use ./apps/user/rpc
+cd apps/user/rpc
 
 cp ../../../apis/user/v1/user.proto ./user.proto   # goctl 只认模块内的 proto
 goctl rpc protoc user.proto \
@@ -121,16 +128,15 @@ goctl rpc protoc user.proto \
 rm user.proto
 
 cd ~/Projects/myapp
-go work use ./apps/user/rpc
 brick deps apps/user/rpc
 ```
 
-proto 里 `option go_package` 写成 `<rpc module>/pb`（如 `userrpc/pb`），`package` 用 `<域>.v1`；
+proto 里 `option go_package` 写成 `<rpc module>/pb`（如 `github.com/you/myapp/apps/user/rpc/pb`），`package` 用 `<域>.v1`；
 不写 `go_package` 会生成 `pb_pb` 这类编不过的包名。goctl 1.9.2 必须显式给
 `--go_out` / `--go-grpc_out`，配 `paths=source_relative` 才会把 pb 放在 `./pb`，
 否则路径会按 `go_package` 叠一层（`pb/userrpc/pb/...`）。
 
-pb 与 client 都留在 rpc 模块里：调用方 import `userrpc/pb` 即可，不用再加 contract 模块。
+pb 与 client 都留在 rpc 模块里：调用方 import `github.com/you/myapp/apps/user/rpc/pb` 即可，不用再加 contract 模块。
 代价是消费方会连带 rpc 模块依赖（go-zero / gorm / brick pkg），纯契约共享时再抽独立模块。
 
 **goctl 通用开关**（也就是 brick 之前透传的那几个，现在直接用原生命令）
@@ -140,6 +146,9 @@ pb 与 client 都留在 rpc 模块里：调用方 import `userrpc/pb` 即可，�
 | `--home <目录>` | 模板目录，必须指到项目的 `template/`，否则用的是 goctl 自带模板（没有 xresp / DB / 事务） |
 | `--style <名字>` | 文件命名风格，默认 `gozero`；`--style=goctl` 之类按 goctl 文档来 |
 | `--remote <repo>` | 用远端模板仓库，和 `--home` 互斥、优先级更高 |
+
+API 服务的 `main` 自动启用 request ID 中间件；`goctl api go --test` 生成的集成测试也会验证统一 404 响应与 request ID，
+且不要求配置数据库连接（xdao 是懒连接）。
 
 注意：`goctl` 对**已存在文件**是 `exists, ignored generation`，改了 `.api` / `.proto` 想重生成骨架时，
 先删目标文件或换成临时目录，别指望它覆盖。
@@ -487,7 +496,7 @@ func (r *OrderRepo) Page(status int8, page, size int) ([]*model.Order, int64, er
 | `config.tpl` / `etc.tpl` | 配置结构（含 `DB` 映射 `xdao.Config`）、yaml 样例 |
 | `context.tpl` | `ServiceContext`：只放配置与 JWT；DB 配置用 `xdao.Init` 登记成懒连接，不建连接、不放 DAO |
 | `main.tpl` | 注册统一错误处理 + `rest.WithNotFoundHandler` |
-| `svc_test.tpl` / `integration_test.tpl` | 不连库的 svc 测试、真起服务真端口的集成测试（DSN 为占位值时跳过） |
+| `svc_test.tpl` / `integration_test.tpl` | 不连库的 svc 测试、真起服务真端口的集成测试（验证统一 404 与 requestId，不要求数据库） |
 | `sse_handler.tpl` / `sse_logic.tpl` | SSE 路由 |
 | `types.tpl` / `route-addition.tpl` / `template.tpl` | 类型、增量路由、api 定义样例 |
 

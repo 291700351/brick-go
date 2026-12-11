@@ -9,6 +9,7 @@ import (
 	"github.com/291700351/brick-go/pkg/xerr"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -93,5 +94,22 @@ func TestServerInterceptor_UsesIncomingRequestId(t *testing.T) {
 	})
 	if got == "" {
 		t.Fatal("requestId 为空")
+	}
+}
+
+func TestWithRequestIdForwardedByClientInterceptor(t *testing.T) {
+	ctx := WithRequestId(context.Background(), "request-123")
+	invoker := func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, opts ...grpc.CallOption) error {
+		md, ok := metadata.FromOutgoingContext(ctx)
+		if !ok {
+			t.Fatal("outgoing metadata missing")
+		}
+		if got := md.Get(HeaderRequestId); len(got) != 1 || got[0] != "request-123" {
+			t.Fatalf("request ID metadata = %v", got)
+		}
+		return nil
+	}
+	if err := UnaryClientInterceptor()(ctx, "/service.Method", nil, nil, nil, invoker); err != nil {
+		t.Fatalf("client interceptor: %v", err)
 	}
 }

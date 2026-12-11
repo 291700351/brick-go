@@ -289,13 +289,17 @@ page.Page / Size / Total / Pages / List / HasMore
 | `size > 100` | 按 100 截断 |
 | 超过末页 | 不报错，返回空 list + 真实 total |
 
-`PageQuery{Page, Size *int}` 可直接嵌进 `types.XxxReq`，`Args()` 透传：
+`PageQuery{Page, Size *int}` 可直接嵌进 `types.XxxReq`，`Args()` 透传；
+`Normalize()` 可单独应用与 `ChainDao.Page` 相同的默认值，`Offset()` 安全计算偏移量（溢出时饱和到 `MaxInt`）：
 
 ```go
 type ListOrderReq struct {
     xdao.PageQuery
     Status *int8 `json:"status,optional"`
 }
+
+q := req.PageQuery.Normalize()
+offset := req.PageQuery.Offset()
 ```
 
 ## 全表写守卫
@@ -391,4 +395,3 @@ CVE-2026-142187（CVSS 6.5，2026-12 披露）影响 **gorm ≤ 1.31.2**：`Migr
   临时绕法是用 `db.Exec("CREATE VIEW ...")` 自己拼，值必须走参数化或严格转义。
 - gorm 目前最新仍是 1.31.2，等 1.31.3+ 修完再升级；升级前在 Mend / Qodana 里标
   "不可达，待上游修复" 即可，别当成误报直接忽略。
-

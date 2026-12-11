@@ -2,6 +2,8 @@ package xresp
 
 import (
 	"encoding/json"
+	"fmt"
+	"reflect"
 	"testing"
 )
 
@@ -67,5 +69,41 @@ func TestNewPage_ZeroTotal(t *testing.T) {
 	p := NewPage[int](1, 10, 0, nil)
 	if p.Pages != 0 || p.HasMore {
 		t.Fatalf("pages/hasMore = %d/%v", p.Pages, p.HasMore)
+	}
+}
+
+func TestNewPage_LargeValuesDoNotOverflow(t *testing.T) {
+	maxInt64 := int64(^uint64(0) >> 1)
+	p := NewPage[int](int(^uint(0)>>1), 2, maxInt64, nil)
+	if p.Pages != maxInt64/2+1 {
+		t.Fatalf("pages = %d, want ceil(MaxInt64/2)", p.Pages)
+	}
+	if p.HasMore {
+		t.Fatal("a page beyond the available total must not have more results")
+	}
+}
+
+func TestNewPage_NonPositivePageHasNoMore(t *testing.T) {
+	if p := NewPage[int](0, 10, 100, nil); p.HasMore {
+		t.Fatal("page <= 0 must not report more results")
+	}
+}
+
+func TestMapPage_PreservesMetadata(t *testing.T) {
+	in := NewPage(2, 2, 5, []int{3, 4})
+	out := MapPage(in, func(value int) string { return fmt.Sprint(value) })
+	if out.Page != in.Page || out.Size != in.Size || out.Total != in.Total ||
+		out.Pages != in.Pages || out.HasMore != in.HasMore {
+		t.Fatalf("metadata changed: got %+v, want %+v", out, in)
+	}
+	if !reflect.DeepEqual(out.List, []string{"3", "4"}) {
+		t.Fatalf("list = %v", out.List)
+	}
+}
+
+func TestMapPage_NilListBecomesEmpty(t *testing.T) {
+	out := MapPage(Page[int]{}, func(value int) string { return fmt.Sprint(value) })
+	if out.List == nil {
+		t.Fatal("mapped nil list must remain a non-nil empty slice")
 	}
 }

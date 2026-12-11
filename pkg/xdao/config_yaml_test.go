@@ -1,6 +1,8 @@
 package xdao
 
 import (
+	"database/sql"
+	"fmt"
 	"testing"
 	"time"
 
@@ -69,7 +71,12 @@ log_level: error
 	if err != nil {
 		t.Fatalf("取底层连接失败: %v", err)
 	}
-	defer sqlDB.Close()
+	defer func(sqlDB *sql.DB) {
+		err := sqlDB.Close()
+		if err != nil {
+			fmt.Printf("database close error: %v\n", err)
+		}
+	}(sqlDB)
 
 	var one int
 	if err := db.Raw("select 1").Scan(&one).Error; err != nil || one != 1 {

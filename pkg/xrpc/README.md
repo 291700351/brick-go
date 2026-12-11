@@ -48,6 +48,13 @@ err = xrpc.FromStatus(err)   // status → *xerr.Error
 rid := xrpc.RequestId(ctx)   // 服务端拦截器保证非空
 ```
 
+非 HTTP 调用方可以先写入 requestId，客户端拦截器会自动把它放进 outgoing metadata：
+
+```go
+ctx := xrpc.WithRequestId(ctx, "job-20260601-001")
+response, err := client.GetUser(ctx, req)
+```
+
 ## 服务端拦截器做了什么
 
 | 步骤 | 行为 |

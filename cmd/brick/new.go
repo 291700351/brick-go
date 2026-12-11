@@ -27,9 +27,15 @@ func runNew(args []string) error {
 		if !st.IsDir() {
 			return fmt.Errorf("%s 已存在且不是目录", opts.target)
 		}
-		if entries, _ := os.ReadDir(opts.target); len(entries) > 0 && !opts.force {
+		entries, err := os.ReadDir(opts.target)
+		if err != nil {
+			return fmt.Errorf("读取目标目录 %s: %w", opts.target, err)
+		}
+		if len(entries) > 0 && !opts.force {
 			return fmt.Errorf("%s 非空（确认要覆盖请加 --force）", opts.target)
 		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("检查目标目录 %s: %w", opts.target, err)
 	}
 	abs, err := filepath.Abs(opts.target)
 	if err != nil {
@@ -110,9 +116,11 @@ func renderReadme(dir, module string) error {
 func printNextSteps(dir string, opts newOptions) {
 	outf("\n完成: %s   module: %s\n\n下一步:\n", dir, opts.newModule)
 	outln("  cd " + dir)
-	outln("  mkdir -p apps/user/api && cd apps/user/api && go mod init userapi")
-	outln("  goctl api go --api ../../../apis/user/v1/user.api --dir . --home ../../../template")
-	outln("  cd - && go work use ./apps/user/api && brick deps apps/user/api")
+	outln("  mkdir -p apps/user/api && cd apps/user/api")
+	outln("  go mod init " + opts.newModule + "/apps/user/api")
+	outln("  cd ../../.. && go work use ./apps/user/api && cd apps/user/api")
+	outln("  goctl api go --api ../../../apis/user/v1/user.api --dir . --home ../../../template --test")
+	outln("  cd ../../.. && brick deps apps/user/api")
 	outln("  vi apps/user/api/internal/model/user.go               # 定义表")
 	outln("  vi apps/user/api/internal/repo/user.go                # 手写 repo（xdao.DB(ctx)）")
 	outln("  make all                                              # 编译")

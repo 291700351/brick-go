@@ -30,3 +30,42 @@ type PageQuery struct {
 
 // Args 便于 r.Page(req.PageQuery.Args()) 这样透传。
 func (q PageQuery) Args() (*int, *int) { return q.Page, q.Size }
+
+// Normalize applies the same page and size defaults as ChainDao.Page.
+// A nil Page is preserved because it means "fetch all" to ChainDao.Page.
+func (q PageQuery) Normalize() PageQuery {
+	if q.Page == nil {
+		return q
+	}
+
+	page := *q.Page
+	if page < DefaultPage {
+		page = DefaultPage
+	}
+
+	size := DefaultPageSize
+	if q.Size != nil && *q.Size > 0 {
+		size = *q.Size
+	}
+	if size > MaxPageSize {
+		size = MaxPageSize
+	}
+
+	return PageQuery{Page: &page, Size: &size}
+}
+
+// Offset returns the normalized zero-based row offset, saturating at max int
+// when the requested page cannot be represented by an int offset.
+func (q PageQuery) Offset() int {
+	q = q.Normalize()
+	if q.Page == nil {
+		return 0
+	}
+
+	page, size := *q.Page, *q.Size
+	maxInt := int(^uint(0) >> 1)
+	if page-1 > maxInt/size {
+		return maxInt
+	}
+	return (page - 1) * size
+}

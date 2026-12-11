@@ -12,6 +12,7 @@ import (
 	{{.importPackages}}
 
 	"github.com/291700351/brick-go/pkg/xerr"
+	"github.com/291700351/brick-go/pkg/xhttp"
 	"github.com/291700351/brick-go/pkg/xresp"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/rest/httpx"
@@ -27,12 +28,14 @@ func main() {
 
 	server := rest.MustNewServer(c.RestConf,
 		// 路由没命中时 go-zero 默认吐纯文本 404，前端无法按 code 分支，
-		// 这里换成统一响应体。（注：engine 会强制把状态写回 404，405 也按 404 返回）
-		rest.WithNotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 这里换成统一响应体。NotFoundHandler 在 server.Use 中间件之前执行，
+		// 所以要单独包 requestId 中间件。
+		rest.WithNotFoundHandler(xhttp.RequestId()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			xresp.Fail(w, r, xerr.WithStatus(xerr.CodeNotFound, http.StatusNotFound, "接口不存在"))
-		})),
+		}))),
 	)
 	defer server.Stop()
+	server.Use(xhttp.RequestId())
 
 	// 兜住框架自己产生的 error，保证响应体与业务接口同构
 	httpx.SetErrorHandlerCtx(xresp.ErrorHandlerCtx)

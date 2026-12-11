@@ -112,7 +112,10 @@ func fishCompletion() string {
 	var b strings.Builder
 	b.WriteString("# brick fish 补全：brick completion fish > ~/.config/fish/completions/brick.fish\n")
 	for _, c := range commands {
-		fmt.Fprintf(&b, "complete -c brick -f -n '__fish_use_subcommand' -a %q -d %q\n", c.name, c.desc)
+		_, err := fmt.Fprintf(&b, "complete -c brick -f -n '__fish_use_subcommand' -a %q -d %q\n", c.name, c.desc)
+		if err != nil {
+			panic(err)
+		}
 	}
 	return b.String()
 }

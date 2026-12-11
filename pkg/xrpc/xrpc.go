@@ -60,6 +60,12 @@ func UnaryClientInterceptor() grpc.UnaryClientInterceptor {
 // RequestId 取 ctx 里的 requestId（服务端拦截器已保证非空）。
 func RequestId(ctx context.Context) string { return xctx.RequestId(ctx) }
 
+// WithRequestId returns a context whose request ID is forwarded by the client
+// interceptor as outgoing gRPC metadata.
+func WithRequestId(ctx context.Context, requestID string) context.Context {
+	return xctx.WithRequestId(ctx, requestID)
+}
+
 // withRequestId 优先用调用方传的 requestId，缺失时生成一个 16 位十六进制。
 func withRequestId(ctx context.Context) context.Context {
 	if id := xctx.RequestId(ctx); id != "" {
